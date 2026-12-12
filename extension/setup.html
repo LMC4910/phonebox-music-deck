@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhoneBox Music Deck Setup</title>
+<style>
+:root{color-scheme:dark;--base:#101010;--ink:#f7f7f5;--dim:#d0d0ce;--muted:#ababaa;--line:#303030;--accent:#ff7894;--live:#80dfb6;--warn:#ffae9c;--field:#212121;--off:#555}
+*{box-sizing:border-box}
+body{margin:0 auto;width:360px;max-width:100%;background:var(--base);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+main{padding:20px}
+header,.toggle,footer{display:flex;align-items:center;gap:12px}
+.mark{width:25px;color:var(--accent)}
+h1{font-size:20px;letter-spacing:-.045em;line-height:1.2;margin:0}
+#version{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#status{font-size:13px;color:var(--dim);margin:12px 0 18px;overflow-wrap:anywhere;display:flex;align-items:baseline;gap:8px}
+#status:before{content:"";flex:none;width:7px;height:7px;background:var(--muted);border-radius:50%;align-self:flex-start;margin-top:6px}
+#status[data-state=live]:before{background:var(--live)}
+#status[data-state=error]{color:var(--warn)}
+#status[data-state=error]:before{background:currentColor}
+.playback{background:var(--field);border-radius:8px;padding:0 14px}
+.toggle{padding:14px 0;cursor:pointer;justify-content:space-between}
+.toggle+.toggle{border-top:1px solid var(--line)}
+b,.fields label,button{font-weight:600}
+small,p{color:var(--muted);font-size:12.5px;line-height:1.45}
+small{display:block;margin-top:3px;max-width:251px}
+input,button{font:inherit;color:inherit}
+input[type=checkbox]{appearance:none;margin:0;width:39px;height:23px;flex:none;border-radius:20px;background:var(--off);padding:3px;cursor:pointer}
+input[type=checkbox]:before{content:"";display:block;width:17px;height:17px;border-radius:50%;background:var(--ink)}
+input[type=checkbox]:checked{background:var(--ink)}
+input:checked:before{background:var(--base);transform:translateX(16px)}
+.connection{padding:20px 0 16px}
+.fields{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(102px,1fr);gap:12px}
+.fields label{font-size:13px}
+.fields input{width:100%;height:38px;display:block;margin-top:7px;padding:0 10px;background:var(--base);border:1px solid var(--off);border-radius:5px;font-size:14px;font-weight:400}
+input::placeholder{color:var(--muted)}
+p{margin:10px 0 0}
+code{font:inherit;color:var(--dim);overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line);padding-top:16px;justify-content:space-between}
+button{cursor:pointer;min-height:40px;padding:0 16px;border:0;border-radius:6px;font-weight:600;color:var(--base);background:var(--ink)}
+#reload{color:var(--dim);background:transparent;padding:0 6px;display:flex;align-items:center;gap:7px;font-size:13px}
+#reload:hover{background:var(--field);color:var(--ink)}
+#save{min-width:122px}
+#save:hover{background:var(--dim)}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){.toggle:focus-within input[type=checkbox]:before{transition:transform .15s ease-out}}
+@media(forced-colors:active){input[type=checkbox]{appearance:auto}input[type=checkbox]:before{display:none}}
+@media(max-width:334px){main{padding:14px}button{padding:0 10px}footer{gap:4px}}
+</style></head>
+<body><main>
+<header><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h1>Music Deck</h1><span id="version"></span></header>
+<p id="status" role="status">Checking the desktop connection…</p>
+<form id="setup">
+<div class="playback">
+<label class="toggle"><span><b>PhoneBox controls</b><small>Share playback and manage the queue from your phone.</small></span>
+<input type="checkbox" role="switch" id="enable"></label>
+<label class="toggle"><span><b>Launch on resume</b><small>Open Chrome and YouTube Music if they’re closed.</small></span>
+<input type="checkbox" role="switch" id="launch" checked></label>
+</div>
+<div class="connection">
+<div class="fields">
+<label>Chrome profile folder<input id="profile" placeholder="Auto" maxlength="12" pattern="Default|Profile [1-9][0-9]{0,3}" aria-describedby="profileHelp" title="Use Default, Profile 1 or another numbered profile. Leave blank for automatic detection."></label>
+<label>PhoneBox port<input id="port" type="number" value="8765" min="1024" max="65535" required></label>
+</div>
+<p id="profileHelp">Leave blank for automatic detection. To pick a profile, enter its folder from <code>chrome://version</code>, such as <code>Profile 1</code>.</p>
+<p>Use one Chrome profile. If several players are active, choose one on your phone.</p>
+</div>
+<footer><button type="button" id="reload"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg>Reload Music Deck</button>
+<button id="save" aria-live="polite">Save changes</button></footer>
+</form></main>
+<script src="setup.js"></script>
+</body></html>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PhoneBox Music Deck",
+  "version": "0.9.13",
+  "permissions": ["storage", "nativeMessaging", "scripting"],
+  "host_permissions": ["https://music.youtube.com/*", "https://i.ytimg.com/*", "https://lh3.googleusercontent.com/*"],
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_popup": "setup.html"},
+  "options_page": "setup.html",
+  "content_scripts": [{
+    "matches": ["https://music.youtube.com/*"],
+    "world": "MAIN",
+    "js": ["queue-page.js"],
+    "run_at": "document_idle"
+  },{
+    "matches": ["https://music.youtube.com/*"],
+    "js": ["protocol.js", "provider.js", "content.js"],
+    "run_at": "document_idle"
+  }]
+}

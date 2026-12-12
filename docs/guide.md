@@ -1,0 +1,59 @@
+# Music Deck user guide
+
+Start with the [installation steps](../README.md#installation). The instructions here apply to the desktop bundle. The HTML demo uses simulated tracks.
+
+## Resume from your phone
+
+Tap **Resume music** once. Music Deck checks for a player that is already open or loading. The desktop launcher and extension share one pending launch, so a second tap can wait for the same window. If Chrome never supplies a player, the launch reservation expires after 45 seconds. The original playback request still expires after 15 seconds.
+
+When YouTube Music restores a paused song, Music Deck waits for the track to settle and uses the app’s Play control. If startup interrupts the request or the control has no effect, Music Deck can retry once on the same paused track. It stops retrying when playback starts.
+
+Resume waits for the track position to advance before confirming playback. If Chrome delays playback while the YouTube Music app is minimized, Music Deck briefly restores the player without requesting focus. It minimizes the player again after playback starts or the attempt ends, unless you take focus or change the window. When there is no installed app, a newly created background tab may move into its own window. Existing regular browser windows stay untouched. If playback stalls at 0:00, tap **Retry playback** on the phone.
+
+After the extension has connected once, tap **Resume music** on the standby screen. Music Deck looks for the currently playing instance, the last controlled instance, a paused queue and recent YouTube Music tabs, in that order. If more than one player is playing, choose one by its title. The other players keep playing. Closing Chrome ends the live bridge. The existing PhoneBox shortcut can start Chrome again on demand without a login task or a separate service.
+
+If no player exists, Music Deck asks the operating system to launch the installed YouTube Music PWA minimized. With no installed PWA it can open an inactive tab in running Chrome, or a Chrome app window on cold start. Chrome and the window manager may still show the window. Only a Resume request can start Chrome. The request expires after 15 seconds. It never selects a random track, guesses an account, or replays old queue commands. YouTube Music has to provide a resumable track. If autoplay is blocked, sign in or start a song on the computer as prompted.
+
+Background launch is enabled with Music Deck. To turn it off, turn off **Launch on resume** in the extension popup and select **Save changes** before closing Chrome. The desktop helper remembers that preference and the optional profile folder. It checks only for the YouTube Music app marker in standard Chrome profile folders. If several profiles have the PWA, choose the folder from the end of **Profile Path** at `chrome://version` (for example `Default` or `Profile 1`). Keep the extension enabled in just that profile.
+
+### Closing the player
+
+Closing YouTube Music prompts Music Deck to check for another open player. With no player left, the phone clears the queue and returns to standby. If Chrome exits too, the desktop bridge sends a final standby update when it can. If the connection ends abruptly, the phone clears playing and buffering states after seven seconds without a fresh update, on the next screen refresh. A suspended phone checks again when the widget becomes visible. Tap **Resume music** to start playback again.
+
+## Verify, upgrade or uninstall
+
+- With a track open, run **Verify** from the extracted archive. It sends a refresh through the real shortcut and waits for a matching response. It never changes playback.
+- To upgrade, run the new **Install**. A connected copy of 0.8.0 or later can [reload itself](https://developer.chrome.com/docs/extensions/reference/api/runtime#method-reload) after the installer saves and verifies the PhoneBox configuration and pending commands finish. This only applies to upgrades you install locally. Music Deck never downloads updates. If the extension is older or disconnected, open its popup and select **Reload Music Deck**, or click **Reload** at `chrome://extensions`. The popup shows the running extension version. Music Deck uses the Chrome scripting permission to reconnect its packaged controls to already open YouTube Music pages. If the player remains offline, reload that page once. Existing Windows 0.4 and 0.5 installations reuse their registered extension folder, which may still be in Downloads. A previous bridge can remain running until Chrome reloads. Do not delete the folder shown by setup.
+- If setup cannot find PhoneBox, confirm it is running on port 8765. For another port pass `--port 9876` to Install (replace 9876 with your port). Existing extension users should match the port in extension options.
+- To uninstall, disable sharing in the popup, leave PhoneBox running, run **Uninstall** and remove the extension from Chrome. Existing external beta source folders and older program versions may remain.
+- If the file manager doesn't open, the fresh install's extension folder is under `%LOCALAPPDATA%\Programs\PhoneBoxMusicDeck` on Windows, `~/Library/Application Support/PhoneBoxMusicDeck` on macOS or `$XDG_CONFIG_HOME/PhoneBoxMusicDeck` (normally `~/.config/PhoneBoxMusicDeck`) on Linux.
+
+## Working with the queue
+
+The timer and seek bar follow the current song, even during gapless playback. Music Deck uses YouTube Music’s player clock first and the time shown in the player bar as a fallback. If the timer briefly disappears, the phone holds the last confirmed time for that song or shows **0:00** for a new song. Seeking resumes when the song timer is available. A new track cancels any unfinished seek from the previous song. The counter follows playback speed and stops while paused or buffering.
+
+If you use YouTube Music on your computer while a phone tap is in transit, Music Deck discards the older command. The extension observes when you interact with the player without recording what you type. A track is selectable when Music Deck can identify the current row and match a control to the target. If the player and queue disagree during a transition, wait for the current marker to return before tapping again.
+
+The phone keeps the last valid snapshot through brief gaps in the feed. Empty updates do not extend playback. A closed player or an expired playback update still returns Music Deck to standby.
+
+Music Deck fills each page with the current track and up to 29 upcoming songs. After your queued songs, it includes the autoplay list supplied by the player in playback order. **Autoplay** appears beside the artist. Tap a suggestion to play it when YouTube Music provides a matching control. YouTube Music manages the order of suggestions, so only regular queue entries offer edit controls.
+
+If autoplay is off or the player has fewer songs available, the last page can be shorter. New tracks appear as YouTube Music loads them. Music Deck leaves the autoplay switch alone. The [autoplay demo](../preview/music-deck-demo.html?autoplay=1) shows a 30-row page with six regular tracks and 24 suggestions.
+
+**Current** stays pinned at the top of **Up next**. Its number shows the song’s position in the loaded queue, including earlier songs. Use the **Earlier** and **Later** arrows to browse upcoming tracks in groups of 29. A new current song brings you back to the first page. Try the [71-track demo](../preview/music-deck-demo.html?queue=71) without changing playback.
+
+Music Deck follows YouTube Music’s loaded queue order when the player supplies complete track data and the playing video is present. Otherwise it uses the rows available on the page. The extension checks the player’s selection, video and queue entry IDs, and matching playlist positions to distinguish repeated songs. If it cannot identify one current row, **Loaded queue** appears with move and remove disabled. The extension checks the queue again before applying a command. If it changed, review the updated list and retry.
+
+Search by song or artist in **Up next**. Search runs on the phone and covers the current page of tracks. Tap a title to play it now. The **Play next** icon (three lines and a play triangle) moves a later track just below the current song without interrupting playback. The button appears only when the player supports reordering both rows. Clear search to drag tracks by the handle on the right or move them one step at a time. Tap **•••** for row options and confirm **Remove** with a second tap.
+
+The header shows the provider and connection. **Live** indicates a recent snapshot from the desktop command stream. **Standby** means the player can be started from your phone. Queue covers load separately, so a track with no artwork remains usable. Search and reorder are available in the [standalone demo](../preview/music-deck-demo.html) without changing your player.
+
+## Features and privacy
+
+The widget shows playback progress, metadata and available artwork. It supports transport controls, volume, seek, shuffle, repeat and a pinned current track plus up to 29 upcoming entries per page. Queue editing requires an unambiguous current row and available YouTube Music controls. Music Deck looks for an exact queue removal label in the visible YouTube Music menu. Supported labels include English, German, Spanish, French, Hindi and Japanese. If a label is unfamiliar, disabled or ambiguous, Music Deck leaves the queue unchanged. Close the menu on the computer before trying again. Unconfirmed commands can still have taken effect. Check the PC before retrying.
+
+Use one Chrome profile. Music Deck can select among multiple YouTube Music tabs and PWA windows. Commands run through PhoneBox's numeric shortcut, a windowless sender and a local OS socket to the persistent Chrome Native Messaging host. Music Deck uses a local socket for desktop commands. It adds no TCP listener, administrator service or cloud account. The bridge sends sanitized snapshots with a seven-second lifetime for playing or buffering states and 35 seconds for other states to the local PhoneBox push API. PhoneBox can persist these locally and share them with paired panels. Disabling the extension's sharing option requests deletion. Artwork is fetched without credentials from i.ytimg.com or lh3.googleusercontent.com. No Google credentials, cookies, audio or browsing history are collected.
+
+For missing covers, the extension reads the thumbnail or video ID of the matching YouTube Music queue item or the currently playing video ID from the player. It can use that ID to request the public cover from i.ytimg.com. It checks the song title and artist against the row before using the result. The popup shows how many queue items have an image source and how many covers are ready. The worker caches up to 64 resized covers in memory for five minutes. It sends compressed WebP images to PhoneBox and omits image URLs. Queue images are limited to 24,000 encoded characters per update and dropped if the snapshot would exceed the [agent push limit](https://github.com/ersinkoc/phonebox/blob/main/agent/PhoneBox.Agent/PushStore.cs). Disabling sharing clears the cache.
+
+The installer reads redacted local settings into memory, checks managed IDs, and uses the agent's version header to avoid overwriting concurrent edits. It preserves existing Music pages. Software running under the same desktop user is trusted. The phone requires PhoneBox's Custom HTML widget with a modern WebView and numeric shortcut support.

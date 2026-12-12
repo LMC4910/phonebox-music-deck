@@ -1,0 +1,42 @@
+(() => {
+  // A normal page load and a reconnect can arrive together.
+  if(location.origin!=='https://music.youtube.com'||globalThis.musicDeckAttached)return;
+  globalThis.musicDeckAttached=true;
+  const provider=createMusicProvider(document,()=>navigator.mediaSession?.metadata);
+  chrome.runtime.onMessage.addListener((message,sender,reply) => {
+    if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply'].includes(message.type))return false;
+    if(message.type==='capture'){watchQueue();reply(provider.capture());return false;}
+    if(!Number.isSafeInteger(message.token))return false;
+    provider.perform(message.token,message.resume===true).then(reply,()=>reply(null));return true;
+  });
+  // Coalesce bursts of changes in the PWA. The worker's regular capture
+  // remains a fallback for changes to properties without DOM events.
+  let timer,observer,watched;
+  function wake(){
+    timer=null;
+    if(!chrome.runtime?.id){observer?.disconnect();return;}
+    chrome.runtime.sendMessage({type:'wake'}).catch(()=>{});
+  }
+  function changed(){
+    if(timer==null)timer=setTimeout(wake,120);
+  }
+  // Observe intent only. Never cancel, redirect or replay a desktop click.
+  function desktopInput(event){
+    if(!event.isTrusted||event.repeat||!chrome.runtime?.id)return;
+    provider.localAction();changed();
+  }
+  for(const type of ['pointerdown','keydown'])
+    document.addEventListener?.(type,desktopInput,{capture:true,passive:true});
+  function watchQueue(){
+    const root=document.querySelector?.('ytmusic-player-queue');
+    if(root===watched)return;
+    observer?.disconnect();watched=root;
+    if(!root)return;
+    observer=new MutationObserver(changed);
+    observer.observe(root,{subtree:true,childList:true,attributes:true,
+      attributeFilter:['selected','aria-current','aria-selected','play-button-state']});
+  }
+  for(const type of ['loadedmetadata','playing','pause','ended','seeked','ratechange','waiting'])
+    document.addEventListener?.(type,changed,true);
+  watchQueue();wake();
+})();

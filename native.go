@@ -1,0 +1,477 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+func validToken(n int64) bool {
+	rev, op, arg := n/16384, n%16384/1024, n%1024
+	if rev < 1 || rev > 30000000 {
+		return false
+	}
+	switch op {
+	case 1:
+		return arg <= 1
+	case 2, 3, 5, 6, 11, 13:
+		return arg == 0
+	case 12:
+		return arg < 16
+	case 14:
+		return true
+	case 15:
+		return arg > 0 && arg < 30
+	case 4, 7:
+		return arg <= 100
+	case 8, 9:
+		return arg < 30
+	case 10:
+		return arg/32 < 30 && arg%32 < 30 && arg/32 != arg%32
+	}
+	return false
+}
+
+var cover = regexp.MustCompile("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$")
+
+func clean(v any, max int) string {
+	r := []rune(strings.Join(strings.Fields(str(v)), " "))
+	if len(r) > max {
+		r = r[:max]
+	}
+	return string(r)
+}
+func sanitize(s object) ([]byte, error) {
+	out := object{"schema": 2, "transport": "stream", "queueMode": "loaded"}
+	if s["schema"] != float64(2) {
+		return nil, errors.New("invalid player schema")
+	}
+	switch str(s["state"]) {
+	case "waiting", "ready", "queue-unavailable", "offline", "multiple-sources", "starting":
+		out["state"] = s["state"]
+	default:
+		return nil, errors.New("invalid player state")
+	}
+	if s["queueMode"] == "up-next" {
+		out["queueMode"] = "up-next"
+	}
+	switch str(s["playback"]) {
+	case "playing", "paused", "buffering":
+		out["playback"] = s["playback"]
+	default:
+		out["playback"] = "unknown"
+	}
+	for k, limit := range map[string]float64{"rev": 30000000, "position": 86400, "duration": 86400, "volume": 100, "observedAt": 1e14} {
+		n, _ := s[k].(float64)
+		if n < 0 || n > limit || k == "rev" && float64(int(n)) != n {
+			n = 0
+		}
+		out[k] = n
+	}
+	track, cap := object{}, object{}
+	for _, k := range []string{"title", "artist", "album"} {
+		track[k] = clean(obj(s["track"])[k], 130)
+	}
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh"} {
+		cap[k] = obj(s["cap"])[k] == true
+	}
+	out["track"] = track
+	if serial, ok := s["trackSerial"].(float64); ok && serial >= 1 && serial <= 30000000 && serial == float64(int(serial)) {
+		out["trackSerial"] = serial
+	}
+	if rate, ok := s["playbackRate"].(float64); ok && rate > 0 && rate <= 16 {
+		out["playbackRate"] = rate
+	}
+	switch str(s["clockSource"]) {
+	case "player", "bar", "media", "pending":
+		out["clockSource"] = s["clockSource"]
+	}
+	if s["provider"] == "YouTube Music" {
+		out["provider"] = s["provider"]
+	}
+	out["cap"] = cap
+	out["shuffleOn"] = s["shuffleOn"] == true
+	out["partial"] = s["partial"] == true
+	out["repeatMode"] = clean(s["repeatMode"], 40)
+	rows := []object{}
+	artBudget := 24000
+	if items, ok := s["rows"].([]any); ok && s["state"] == "ready" {
+		for _, v := range items {
+			r := obj(v)
+			if r == nil {
+				return nil, errors.New("invalid queue row")
+			}
+			row := object{"title": clean(r["title"], 130), "artist": clean(r["artist"], 130)}
+			if art := str(r["art"]); len(art) <= 1400 && len(art) <= artBudget && cover.MatchString(art) {
+				row["art"] = art
+				artBudget -= len(art)
+			}
+			for _, k := range []string{"current", "play", "move", "remove"} {
+				row[k] = r[k] == true
+			}
+			if r["autoplay"] == true {
+				row["autoplay"], row["move"], row["remove"] = true, false, false
+			}
+			rows = append(rows, row)
+			if len(rows) >= 30 {
+				break
+			}
+		}
+	}
+	out["rows"] = rows
+	if total, ok := s["queueTotal"].(float64); ok && total >= float64(len(rows)) && total <= 100000 && total == float64(int(total)) {
+		out["queueTotal"] = total
+		switch str(s["autoplayState"]) {
+		case "off", "loading", "radio", "empty", "queue", "section":
+			out["autoplayState"] = s["autoplayState"]
+		}
+		for _, field := range []string{"queueMatched", "queueModelTotal", "autoplayTotal"} {
+			if count, ok := s[field].(float64); ok && count >= 0 && count <= 100000 && count == float64(int(count)) {
+				out[field] = count
+			}
+		}
+		switch str(s["queueOrder"]) {
+		case "player", "matched", "different", "read-only", "unavailable":
+			out["queueOrder"] = s["queueOrder"]
+		}
+		if out["queueMode"] == "loaded" {
+			switch str(s["queueSource"]) {
+			case "no-model", "ad", "no-video", "ambiguous", "unmatched":
+				out["queueSource"] = s["queueSource"]
+			}
+		}
+		if offset, ok := s["queueOffset"].(float64); ok && offset >= 0 && offset == float64(int(offset)) &&
+			offset+float64(len(rows)) <= total && len(rows) > 0 && rows[0]["current"] == true {
+			out["queueOffset"] = offset
+			if page, ok := s["queuePage"].(float64); ok && page >= 0 && page <= 1023 &&
+				page == float64(int(page)) && offset+page*29+float64(len(rows)) <= total {
+				out["queuePage"] = page
+			}
+			switch str(s["queueSource"]) {
+			case "entry", "playlist", "selection", "video", "marker":
+				out["queueSource"] = s["queueSource"]
+			}
+		}
+	}
+	if choices, ok := s["players"].([]any); ok && s["state"] == "multiple-sources" && len(choices) <= 16 {
+		names := []string{}
+		for _, name := range choices {
+			names = append(names, clean(name, 100))
+		}
+		out["players"] = names
+	}
+	out["notice"] = clean(s["notice"], 150)
+	out["canWake"] = s["canWake"] == true
+	art := str(s["art"])
+	if len(art) <= 16100 && cover.MatchString(art) {
+		out["art"] = art
+	}
+	ack := obj(s["ack"])
+	token, _ := ack["token"].(float64)
+	if float64(int64(token)) == token && validToken(int64(token)) {
+		status := "error"
+		if ack["status"] == "ok" {
+			status = "ok"
+		}
+		out["ack"] = object{"token": int64(token), "status": status, "detail": clean(ack["detail"], 150)}
+	}
+	// PhoneBox limits each push to 64 KiB. Prefer controls and track metadata
+	// over images when a long multilingual queue approaches the limit.
+	data, err := json.Marshal(out)
+	if len(data) > 64*1024 {
+		for _, row := range rows {
+			delete(row, "art")
+		}
+		data, err = json.Marshal(out)
+		if len(data) > 64*1024 {
+			delete(out, "art")
+			return json.Marshal(out)
+		}
+	}
+	return data, err
+}
+
+// Both the sender and host start in the private application directory. Relative
+// names avoid the short sockaddr_un path limit on macOS and Windows.
+const endpointFile = "live-endpoint"
+
+var endpointPattern = regexp.MustCompile("^deck-[0-9a-f]{32}$")
+
+func sendCommand(arg string) error {
+	n, e := strconv.ParseInt(arg, 10, 64)
+	if e != nil || !validToken(n) || strconv.FormatInt(n, 10) != arg {
+		return errors.New("invalid command")
+	}
+	return sendLive(n)
+}
+
+// Zero is reserved for a local installer notification. It cannot be sent by
+// the numeric PhoneBox shortcut, and can never trigger a cold launch.
+func sendLive(n int64) error {
+	address, e := os.ReadFile(endpointFile)
+	if e != nil || !endpointPattern.Match(address) {
+		if !isWake(n) {
+			return errors.New("bridge offline")
+		}
+		return coldStart(n, launchMusic)
+	}
+	conn, e := net.DialTimeout("unix", string(address), 300*time.Millisecond)
+	if e != nil {
+		if !isWake(n) {
+			return e
+		}
+		return coldStart(n, launchMusic)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(time.Second))
+	e = binary.Write(conn, binary.LittleEndian, [2]int64{n, time.Now().UnixMilli()})
+	if e != nil {
+		return e
+	}
+	var ok [1]byte
+	if _, e = io.ReadFull(conn, ok[:]); e != nil || ok[0] != 1 {
+		return errors.New("command unavailable")
+	}
+	return nil
+}
+
+type channel struct {
+	installed      installation
+	out            io.Writer
+	mu             sync.Mutex
+	active         atomic.Bool
+	wake           atomic.Bool
+	wakeConfigured bool
+	profile        string
+	playerPort     int
+}
+
+func (c *channel) installedUpdate() bool {
+	previous := c.installed
+	next, err := load(".")
+	if err != nil || previous.Executable == "" || previous.Executable == next.Executable ||
+		previous.Folder != next.Folder || previous.Origin != next.Origin ||
+		filepath.Dir(previous.Executable) != filepath.Dir(next.Executable) {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(next.Folder, "manifest.json"))
+	var manifest struct{ Name, Version string }
+	if err != nil || json.Unmarshal(data, &manifest) != nil || manifest.Name != "PhoneBox Music Deck" ||
+		manifest.Version == "" || len(manifest.Version) > 24 {
+		return false
+	}
+	if c.write(object{"event": "installed", "version": manifest.Version}) != nil {
+		return false
+	}
+	c.installed = next
+	return true
+}
+
+func (c *channel) write(msg object) error {
+	b, e := json.Marshal(msg)
+	if e != nil {
+		return e
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e = binary.Write(c.out, binary.LittleEndian, uint32(len(b))); e != nil {
+		return e
+	}
+	_, e = c.out.Write(b)
+	return e
+}
+func (c *channel) listen() (func(), error) {
+	var nonce [16]byte
+	if _, e := rand.Read(nonce[:]); e != nil {
+		return nil, e
+	}
+	name := fmt.Sprintf("deck-%x", nonce)
+	ln, e := net.Listen("unix", name)
+	if e != nil {
+		return nil, e
+	}
+	if e = atomicFile(endpointFile, []byte(name), 0600); e != nil {
+		ln.Close()
+		return nil, e
+	}
+	go func() {
+		for {
+			conn, e := ln.Accept()
+			if e != nil {
+				return
+			}
+			conn.SetDeadline(time.Now().Add(time.Second))
+			var pair [2]int64
+			if binary.Read(conn, binary.LittleEndian, &pair) == nil {
+				age := time.Now().UnixMilli() - pair[1]
+				if age >= -50 && age < 7000 {
+					n := pair[0]
+					if n == 0 && c.installedUpdate() {
+						conn.Write([]byte{1})
+					} else if validToken(n) && ((isWake(n) && c.wake.Load()) || (!isWake(n) && c.active.Load())) &&
+						c.write(object{"event": "command", "token": n, "sent": pair[1]}) == nil {
+						conn.Write([]byte{1})
+					}
+				}
+			}
+			conn.Close()
+		}
+	}()
+	return func() {
+		ln.Close()
+		if addr, _ := os.ReadFile(endpointFile); string(addr) == name {
+			os.Remove(endpointFile)
+			c.standby()
+		}
+	}, nil
+}
+
+// Chrome can exit with the PWA, so the worker may never see tabs.onRemoved.
+// Only the host that still owns the endpoint should retire its last player.
+func (c *channel) standby() {
+	if c.playerPort == 0 {
+		return
+	}
+	payload, err := sanitize(object{
+		"schema": float64(2), "state": "offline", "canWake": c.wake.Load(),
+		"observedAt": float64(time.Now().UnixMilli()),
+	})
+	if err == nil {
+		_, _, _ = (agent{c.playerPort}).request("POST", pushPath+"?ttl=35", payload, "")
+	}
+}
+
+type message struct {
+	Op             string
+	Port           int
+	Active, Stream bool
+	Wake           bool
+	Profile        string
+	State          object
+}
+
+func (c *channel) handle(m message, installedPort int) error {
+	if m.Op == "setup" {
+		return c.write(object{"ok": true, "port": installedPort, "installed": true})
+	}
+	a := agent{m.Port}
+	if m.Op == "clear" {
+		c.playerPort = 0
+		c.wakeConfigured = false
+		c.active.Store(false)
+		c.wake.Store(false)
+		if e := setWake(false, ""); e != nil {
+			return e
+		}
+		_, _, e := a.request("DELETE", pushPath, nil, "")
+		return e
+	}
+	if m.Op != "exchange" && m.Op != "publish" || m.Port < 1024 || m.Port > 65535 {
+		return errors.New("invalid bridge message")
+	}
+	if m.Op == "exchange" && !m.Active {
+		c.active.Store(false)
+	}
+	if m.State != nil {
+		payload, e := sanitize(m.State)
+		if e != nil {
+			return e
+		}
+		ttl := "35"
+		if m.State["playback"] == "playing" || m.State["playback"] == "buffering" {
+			// The worker refreshes these every two seconds. Also bound the
+			// cached state when the OS terminates the host without cleanup.
+			ttl = "7"
+		}
+		if _, _, e = a.request("POST", pushPath+"?ttl="+ttl, payload, ""); e != nil {
+			return e
+		}
+		c.playerPort = m.Port
+		if m.State["state"] == "offline" {
+			c.playerPort = 0
+		}
+	}
+	if m.Op == "exchange" {
+		if m.Active && !c.active.Load() {
+			os.Remove(launchGuard)
+		}
+		if !c.wakeConfigured || m.Wake != c.wake.Load() || c.profile != m.Profile {
+			if e := setWake(m.Wake, m.Profile); e != nil {
+				return e
+			}
+			c.wakeConfigured = true
+			c.profile = m.Profile
+		}
+		c.wake.Store(m.Wake && m.Stream)
+		c.active.Store(m.Active && m.Stream)
+	}
+	return nil
+}
+func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
+	if origin != cfg.Origin || !strings.HasPrefix(origin, "chrome-extension://") {
+		return errors.New("unexpected Chrome extension")
+	}
+	c := channel{out: out, installed: cfg}
+	closeListener, e := c.listen()
+	if e != nil {
+		return e
+	}
+	defer closeListener()
+	for {
+		var size uint32
+		if e = binary.Read(in, binary.LittleEndian, &size); e == io.EOF {
+			return nil
+		} else if e != nil || size == 0 || size > 100000 {
+			return errors.New("invalid native frame")
+		}
+		raw := make([]byte, size)
+		if _, e = io.ReadFull(in, raw); e != nil {
+			return e
+		}
+		var m message
+		result := object{"ok": true, "stream": true}
+		if json.Unmarshal(raw, &m) != nil {
+			result = object{"ok": false, "error": "Invalid message."}
+		} else if m.Op == "launch" && c.wake.Load() {
+			c.active.Store(false)
+			launched, err := startPlayer(launchMusic)
+			result["launched"] = launched && err == nil
+			if err != nil {
+				result["ok"] = false
+				result["error"] = "Check your Chrome installation and Music Deck profile."
+			}
+		} else if err := c.handle(m, cfg.Port); err != nil {
+			c.active.Store(false)
+			result = object{"ok": false, "error": err.Error()}
+		} else if m.Op == "setup" {
+			continue
+		} else if m.Op == "exchange" && c.wake.Load() {
+			if wake := consumeLaunch(); wake != nil {
+				result["resume"] = wake
+			}
+		}
+		if e = c.write(result); e != nil {
+			return e
+		}
+	}
+}
+
+func enter(root string) error {
+	info, e := os.Lstat(filepath.Clean(root))
+	if e != nil || !info.IsDir() {
+		return errors.New("install Music Deck first")
+	}
+	return os.Chdir(root)
+}

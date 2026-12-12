@@ -1,0 +1,81 @@
+# Music Deck for PhoneBox
+
+Control YouTube Music on your computer from a paired [PhoneBox](https://github.com/ersinkoc/phonebox) screen. See what’s playing, seek through the current song, or move a track to the front of the queue without switching windows. Audio stays on your computer.
+
+**Preview 0.9.13** · [Installation](#installation) · [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+
+<p>
+  <img src="docs/images/phone.png" width="300" alt="Music Deck on a phone with album artwork, playback controls and a searchable queue">
+  &nbsp;
+  <img src="docs/images/extension.png" width="280" align="top" alt="Chrome popup showing the PhoneBox connection, playback options, profile and port">
+</p>
+
+**Try it without installing.** Download [the standalone demo](https://github.com/LMC4910/phonebox-music-deck/raw/refs/heads/main/preview/music-deck-demo.html) and open the HTML file in a browser. It uses sample tracks and leaves your player alone. Append `?queue=71` or `?autoplay=1` to the local file URL to try paging or autoplay.
+
+## What you can do
+
+- **Resume from your phone.** Reuse an open YouTube Music tab or installed web app. If the player is closed, Music Deck can launch it on demand. If several players are active, choose one on your phone.
+- **Control playback.** Play, pause, skip, seek, change volume, shuffle and repeat. The timer follows the current song and resets at track changes.
+- **Manage Up next.** Keep the current track pinned while browsing up to 29 upcoming songs per page. Search the loaded page by song or artist, drag to reorder, choose **Play next**, or confirm a removal with a second tap.
+- **See autoplay suggestions.** Music Deck includes suggestions that YouTube Music has loaded. You can select them when the player exposes a matching control. YouTube Music manages their order.
+
+## Installation
+
+You need a running PhoneBox Agent, a paired phone with the Custom HTML widget and numeric shortcut support, and desktop Google Chrome signed in to YouTube Music. The installed YouTube Music web app is optional.
+
+**Start with the desktop bundle.** It contains the Chrome extension, native bridge and PhoneBox integration. Loading the extension alone skips the bridge registration and the Music Deck page.
+
+### Build the bundle
+
+This repository ships source. To produce the installers, use Python 3.12 and Go 1.26 on a desktop computer. The build uses the standard libraries. On macOS and Linux, use `python3` if that is your Python command.
+
+```sh
+git clone https://github.com/LMC4910/phonebox-music-deck.git
+cd phonebox-music-deck
+python bundle.py
+python tests/release_check.py
+```
+
+The build writes three archives and `SHA256SUMS.txt` to `dist/0.9.13/`. Each archive selects the x64 or ARM64 binary for its platform. Computers running the finished bundle need neither Python nor Go.
+
+| Desktop | Extract | Run |
+| --- | --- | --- |
+| Windows | `Music-Deck-0.9.13-Windows.zip` | `Install.cmd` |
+| macOS | `Music-Deck-0.9.13-macOS.zip` | `Install.command` |
+| Linux | `Music-Deck-0.9.13-Linux.tar.gz` | `./Install.sh` |
+
+Windows x64 has been tested with PhoneBox Agent 0.11.0. The Linux x64 installer has been exercised in Debian under WSL. Native Linux desktops, macOS and ARM64 hardware still need validation. Preview builds lack publisher signatures and macOS notarization.
+
+### Connect your phone
+
+1. Start PhoneBox Agent, save any changes and close its Settings editor. Extract the entire archive, keeping the `bin` folder alongside the installer.
+2. Run **Install** as the desktop user who runs Chrome. The installer registers the bridge and adds the **Music Deck** page and command shortcut. It preserves your existing Music page.
+3. In the Chrome profile you use for YouTube Music, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the installed `extension` folder shown by setup. Keep that folder in place.
+4. Open YouTube Music and play a song once. Open **Music Deck** on your paired phone. Run **Verify** from the extracted bundle to test the connection with a refresh that leaves playback unchanged.
+
+### Common questions
+
+| Symptom | What to check |
+| --- | --- |
+| The phone stays on **Standby** | Check **PhoneBox controls** in the extension, open a song on the computer and run **Verify**. |
+| Resume opens the wrong Chrome profile | Set **Chrome profile folder** using the last folder in **Profile Path** at `chrome://version`. Enable Music Deck in just that profile. |
+| The queue is missing or editing is disabled | Open **Up next** on the computer. Music Deck pauses edits when the current row is ambiguous or the player lacks matching controls. |
+| Setup cannot reach PhoneBox | The default port is `8765`. For a custom port, pass `--port 9876` to Install using your actual port, then match it in the popup. |
+
+**Upgrade** by running the new bundle’s installer. Use **Reload Music Deck** in the popup if Chrome still shows the old version. **Uninstall** by disabling PhoneBox controls, running the bundle’s uninstaller with PhoneBox Agent open, then removing the extension in Chrome. The [user guide](docs/guide.md) covers launch behavior, queue limits, installation folders and recovery.
+
+## How it works
+
+The Chrome extension reads the player and queue from YouTube Music. Chrome Native Messaging connects the extension to a local Go process. The bridge sends playback snapshots to PhoneBox Agent on the loopback interface. Taps return through a numeric PhoneBox shortcut and a local socket. Each queue command includes the player revision so an old tap can be rejected after the queue changes.
+
+**Privacy.** The phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. Music Deck does not transmit audio or collect Google credentials. See [features and privacy](docs/guide.md#features-and-privacy).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the source layout, test commands and development workflow. [Report a bug](https://github.com/LMC4910/phonebox-music-deck/issues/new) with your desktop OS, Chrome and PhoneBox versions, and steps to reproduce. Please remove personal information from screenshots and logs.
+
+Music Deck is an independent community project inspired by [PhoneBox issue #1515](https://github.com/ersinkoc/phonebox/issues/1515). It relies on YouTube Music’s page structure, which can change independently of this project.
+
+## License
+
+[MIT](LICENSE) © 2026 LMC4910.

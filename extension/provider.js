@@ -1,0 +1,431 @@
+globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => new Promise(r=>setTimeout(r,ms))) => {
+  const { OP, MAX_ROWS, MAX_REV, clean, version, unpack } = MusicProtocol;
+  const Q = (root, selector) => root?.querySelector(selector) || null;
+  const qa = (root, selector) => Array.from(root?.querySelectorAll(selector) || []);
+  const text = (root,sel) => clean(Q(root,sel)?.textContent);
+  const aria = e => e?.getAttribute('aria-label') || e?.getAttribute('title') || '';
+  const enabled = e => !!e && !e.disabled && e.getAttribute?.('aria-disabled') !== 'true';
+  function coverURL(img,extra=[]){
+    const candidates=[img?.currentSrc,img?.src,img?.getAttribute?.('data-src'),...extra];
+    return candidates.find(url=>typeof url==='string'&&url.length<=2048&&
+      /^https:\/\/(?:lh3\.googleusercontent\.com|i\.ytimg\.com)\//i.test(url))||'';
+  }
+  const isMarked = el => (el.hasAttribute('selected') && el.getAttribute('selected') !== 'false')
+    || /^(?:playing|paused)$/i.test(el.getAttribute('play-button-state')) || el.getAttribute('aria-current') === 'true'
+    || el.getAttribute('aria-selected')==='true';
+  function readQueue(root,nodes){
+    if(!root?.dispatchEvent)return null;
+    let raw;
+    const receive=e=>{raw=e.detail;};
+    root.addEventListener('music-deck-queue-state',receive);
+    try{
+      // Read during the same task as the DOM snapshot, including immediately
+      // before a command. Never reuse a previous selection during navigation.
+      root.dispatchEvent(new CustomEvent('music-deck-read-queue',{bubbles:true}));
+      if(typeof raw!=='string'||raw.length>12*1024*1024)return null;
+      const data=JSON.parse(raw);
+      const valid=r=>r&&typeof r.video==='string'&&/^(?:[A-Za-z0-9_-]{11})?$/.test(r.video)&&
+        typeof r.entry==='string'&&/^[A-Za-z0-9_=%.-]{0,160}$/.test(r.entry);
+      if(!valid(data)||!Array.isArray(data.rows)||
+         !data.rows.every(r=>valid(r)&&typeof r.selected==='boolean')||
+         !Number.isInteger(data.index)||data.index< -1||data.index>=data.rows.length)return null;
+      if(data.order==='player'){
+        if(data.rows.length>10000||!Number.isInteger(data.modelTotal)||data.modelTotal<0||
+          !Number.isInteger(data.autoplayTotal)||data.autoplayTotal<0||data.rows.length!==data.modelTotal+data.autoplayTotal||
+          !data.rows.every((r,i)=>r.modelIndex===i&&!!r.autoplay===(i>=data.modelTotal)&&r.video&&clean(r.title)&&Number.isInteger(r.domIndex)&&
+            r.domIndex>=-1&&r.domIndex<nodes.length))return null;
+      }else if(data.rows.length!==nodes.length)return null;
+      return data;
+    }catch{return null;}
+    finally{root.removeEventListener('music-deck-queue-state',receive);}
+  }
+  function resolveCurrent(all,model,title){
+    if(!title||model?.ad)return {};
+    const active=model?.video;
+    const byVideo=active?all.filter(r=>r.videoId===active):[];
+    const byEntry=model?.entry?all.filter(r=>r.entryId===model.entry):[];
+    const flags=all.filter(r=>r.chosen);
+    const marked=all.filter(r=>r.current);
+    const indexed=model?.index>=0?all.find(r=>r.index===model.index):null;
+    const exact=byEntry.length===1?byEntry[0]:null;
+    const chosen=flags.length===1?flags[0]:null;
+    // Multiple occurrences of the same video need an occurrence-level
+    // signal. Never use a title, album cover or the first row as a tie-break.
+    let row=exact||indexed||chosen;
+    let source=exact?'entry':indexed?'playlist':chosen?'selection':'';
+    if(!row&&byVideo.length===1&&!all.some(r=>!r.videoId&&r.title===title)){
+      row=byVideo[0];source='video';
+    }
+    if(!row&&marked.length===1){row=marked[0];source='marker';}
+    if(!row||row.title!==title||[exact,indexed,chosen].some(r=>r&&r!==row))return {};
+    if(active&&((row.videoId&&row.videoId!==active)||(byVideo.length&&!byVideo.includes(row))))return {};
+    if(model?.entry&&row.entryId&&row.entryId!==model.entry)return {};
+    return {selected:row,source};
+  }
+  const identity = new WeakMap();
+  const getId = el => { if (!identity.has(el)) identity.set(el,++nodeSeq); return identity.get(el); };
+  let nodeSeq=0, rev=version(), signature,queueRev=0,ack=null,busy=false;
+  let localActionAt=0;
+  function localAction(){
+    // Invalidate phone commands from before a real desktop interaction,
+    // even when the player has not finished updating its queue yet.
+    localActionAt=Date.now();
+    rev=rev===MAX_REV?1:rev+1;
+  }
+  let page=0,anchor=null;
+  const span=MAX_ROWS-1;
+  let trackSerial=version(),lastTrack,lastClock,previousClock,transitionUntil=0;
+  const continuousMedia=new WeakSet();
+  function songTime(bar,model,video,changed){
+    // A gapless stream's media time includes earlier songs and its duration
+    // may be just the buffered range. Never mix the two timelines.
+    const usable=c=>Number.isFinite(c?.position)&&Number.isFinite(c.duration)&&
+      c.position>=0&&c.duration>0&&c.duration<=86400&&c.position<=c.duration+1;
+    const api=model?.clock;
+    const media={position:video?.currentTime,duration:video?.duration};
+    const times=text(bar,'.time-info').match(/\d+(?::[0-5]\d){1,2}/g);
+    const seconds=s=>s.split(':').reduce((n,v)=>n*60+Number(v),0);
+    const display=times?.length===2?{position:seconds(times[0]),duration:seconds(times[1])}:null;
+    if(changed){
+      previousClock=lastClock;
+      lastClock=null;
+      transitionUntil=Date.now()+2500;
+    }
+    // The title, player clock and rendered time label can change on
+    // different frames. Reject a lingering end time from the previous song.
+    const switching=previousClock&&Date.now()<transitionUntil;
+    const stale=c=>switching&&previousClock.position>2&&
+      Math.abs(c.duration-previousClock.duration)<1.5&&Math.abs(c.position-previousClock.position)<2.5;
+    const active=c=>usable(c)&&!stale(c);
+    let clock;
+    if(active(api))clock={...api,source:'player'};
+    else if(active(display))clock={...display,source:'bar'};
+    if(clock){
+      if(video&&media.position-clock.position>3)continuousMedia.add(video);
+    }else if(model?.hasSongClock||continuousMedia.has(video)||switching&&stale(media)||
+             lastClock&&lastClock.source!=='media'){
+      // Never substitute a cumulative stream time for a missing song time.
+      return {position:lastClock?.position??0,duration:lastClock?.duration??0,source:'pending'};
+    }else{
+      clock={position:Number.isFinite(media.position)?Math.max(0,media.position):0,
+        duration:usable(media)?media.duration:0,source:'media'};
+    }
+    lastClock=clock;
+    return clock;
+  }
+  function snapshot() {
+    const bar=Q(doc,'ytmusic-player-bar'), video=Q(doc,'video.html5-main-video, ytmusic-player video');
+    const meta=mediaSession();
+    const title=text(bar,'.title.ytmusic-player-bar, .title') || clean(meta?.title);
+    const byline=text(bar,'.byline.ytmusic-player-bar, .byline');
+    const artist=clean(meta?.artist) || byline;
+    const album=clean(meta?.album) || text(bar,'.byline a[href*="MPREb"]');
+    const img=Q(bar,'img.image, .thumbnail img, img');
+    const art=coverURL(img,Array.from(meta?.artwork||[],item=>item.src).reverse());
+    const root=Q(doc,'ytmusic-player-queue');
+    const nodes=qa(root,'ytmusic-player-queue-item'),model=readQueue(root,nodes);
+    const projected=model?.order==='player';
+    const all=(projected?model.rows:nodes).map((_,index) => {
+      const item=model?.rows[index],videoId=item?.video||'',entryId=item?.entry||'';
+      let el=nodes[projected?item.domIndex:index];
+      const name=projected?clean(item.title):text(el,'.song-title, .title');
+      if(item?.conflict||projected&&name!==text(el,'.song-title, .title'))el=null;
+      const autoplay=item?.autoplay===true;
+      const menu=autoplay?null:Q(el,'ytmusic-menu-renderer button, #menu button, button[aria-label="More actions"]');
+      const handle=autoplay?null:Q(el,'#drag-handle, .drag-handle, [draggable="true"], [aria-label*="Drag"], #reorder, .reorder, #reorder-icon');
+      // A combined selector picks whichever matches first in document order,
+      // which may be a navigational title link instead of the play control.
+      const control=Q(el,'ytmusic-play-button-renderer, .play-button');
+      const label=Q(el,'.song-title, .title');
+      const play=control||(label?.closest?.('a[href]')||label?.querySelector?.('a[href]')?null:label);
+      return {el,index,autoplay,modelIndex:item?.modelIndex,videoId,entryId,chosen:item?.selected===true,id:(el?getId(el):'model'+index)+':'+videoId+':'+entryId,
+        title:name, artist:(projected&&clean(item.artist))||text(el,'.byline, .subtitle'), current:!!el&&isMarked(el), menu, handle, play};
+    }).filter(r=>r.title&&!(r.autoplay&&model?.autoplayState==='off'));
+    const {selected,source}=resolveCurrent(all,model,title);
+    for(const r of all){
+      if(!selected||model&&!r.videoId||!enabled(r.play)||r.play.isConnected===false)r.play=null;
+    }
+    const currentIndex=selected ? all.indexOf(selected) : -1;
+    const id=model?.video||'',entry=selected?.entryId||model?.entry||'';
+    const changed=!!lastTrack&&(id&&lastTrack.id?
+      id!==lastTrack.id||!!(entry&&lastTrack.entry&&entry!==lastTrack.entry):
+      !!(title&&lastTrack.title&&title!==lastTrack.title));
+    if(changed)trackSerial=trackSerial===MAX_REV?1:trackSerial+1;
+    if(id||title){
+      const prior=changed?null:lastTrack;
+      lastTrack={title:title||prior?.title,id:id||prior?.id,entry:entry||prior?.entry};
+    }
+    const timing=songTime(bar,model,video,changed);
+    if(anchor!==selected?.id){page=0;anchor=selected?.id;}
+    const lastPage=selected?Math.max(0,Math.ceil((all.length-currentIndex-1)/span)-1):0;
+    page=Math.min(page,lastPage);
+    const start=currentIndex+1+page*span;
+    const rows=selected?[selected,...all.slice(start,start+span)]:all.slice(0,MAX_ROWS);
+    const limit=model?.moveLimit;
+    const canDispatch=!!selected&&!!model?.video&&selected.videoId===model.video&&
+      Number.isInteger(limit)&&selected.modelIndex>=0&&limit>selected.modelIndex+1;
+    for(const row of all)row.direct=canDispatch&&!row.autoplay&&row.modelIndex>selected.modelIndex&&row.modelIndex<limit;
+    const buttons={
+      playback:Q(bar,'#play-pause-button, .play-pause-button'), previous:Q(bar,'.previous-button, #previous-button'),
+      next:Q(bar,'.next-button, #next-button'), shuffle:Q(bar,'.shuffle, #shuffle, [aria-label*="Shuffle"]'),
+      repeat:Q(bar,'.repeat, #repeat, [aria-label*="Repeat"]')
+    };
+    const cap={refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
+      seek:timing.source!=='pending'&&timing.duration>0&&(timing.seek===true||!!video&&Number.isFinite(video.currentTime)), volume:!!video,
+      shuffle:enabled(buttons.shuffle), repeat:enabled(buttons.repeat)};
+    const queueMode=currentIndex>=0?'up-next':'loaded';
+    const state=!title?'waiting':!rows.length?'queue-unavailable':'ready';
+    const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,
+      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),cap]);
+    if(sig!==signature){rev=rev===MAX_REV ? 1 : rev+1;signature=sig;queueRev=rev;}
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,
+      hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
+      queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
+      queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
+        all.some(r=>r.videoId===model.video)?'ambiguous':'unmatched'),
+      standalone:!!doc.defaultView?.matchMedia?.('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)').matches,
+      signedOut:!!Q(doc,'ytmusic-nav-bar a[href*="accounts.google.com"], ytmusic-nav-bar .sign-in-link'),
+      playback:video?.paused===true?'paused':video?.paused===false?(video.readyState<3?'buffering':'playing'):'unknown',
+      trackSerial,clockSource:timing.source,playbackRate:video?.playbackRate||1,
+      position:Math.round(timing.position*10)/10,duration:Math.round(timing.duration*10)/10,
+      volume:video?Math.round(video.volume*100):0, shuffleOn:buttons.shuffle?.getAttribute('aria-pressed')==='true',
+      repeatMode:clean(aria(buttons.repeat),30),
+      partial:(selected?page<lastPage:all.length>MAX_ROWS)||!!Q(root,'ytmusic-automix-preview-video-renderer, ytmusic-continuation-item-renderer'),
+      rows:rows.map(r=>{
+        const cover=Q(r.el,'ytmusic-thumbnail-renderer img, .thumbnail img, img#img, yt-img-shadow img, img.image');
+        return {title:r.title,artist:r.artist,current:r===selected,autoplay:r.autoplay,art:coverURL(cover)||(projected?'https://i.ytimg.com/vi/'+r.videoId+'/default.jpg':''),
+          play:r!==selected&&!!r.play,remove:!!selected&&r!==selected&&enabled(r.menu),move:!!selected&&r!==selected&&(r.direct||!!r.handle)};
+      }),
+      ack,art,observedAt:Date.now()};
+    return {payload,rows,all,video,buttons,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
+  }
+  function locationKey(){return doc.location?.pathname + (doc.location?.search || '');}
+  // Library and playlist removal can appear in the same popup. Match the
+  // complete queue action only, without truncating labels or guessing by icon.
+  const menuSelector='ytmusic-menu-popup-renderer ytmusic-menu-service-item-renderer, ytmusic-menu-popup-renderer [role="menuitem"]';
+  const menuLabel=value=>String(value||'').normalize('NFC').replace(/[\u061c\u200e\u200f\u2066-\u2069]/g,'')
+    .replace(/'/g,'’').replace(/\s+/g,' ').trim().toLowerCase();
+  const queueActions=new Set([
+    'Remove from queue',
+    'Aus der Warteschlange entfernen',
+    'Quitar de la cola','Eliminar de la cola','Quitar de la cola de reproducción',
+    'Retirer de la file d’attente','Supprimer de la file d’attente',
+    'Rimuovi dalla coda','Remover da fila','Uit wachtrij verwijderen','Uit de wachtrij verwijderen',
+    'Usuń z kolejki','Удалить из очереди','Вилучити з черги','Sıradan kaldır',
+    'कतार से हटाएं','कतार से हटाएँ','क्यू से हटाएं','क्यू से हटाएँ',
+    'إزالة من قائمة المحتوى التالي','إزالة من قائمة الانتظار',
+    'キューから削除','재생목록 대기열에서 삭제','대기열에서 삭제',
+    '从队列中移除','从队列中删除','從佇列中移除','從播放佇列中移除'
+  ].map(menuLabel));
+  function visibleActions(){
+    const items=qa(doc,menuSelector).filter(e=>e.isConnected&&e.getClientRects().length>0&&
+      e.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})!==false&&
+      !e.closest?.('[hidden],[inert],[aria-hidden="true"]'));
+    // A service renderer can contain its own role=menuitem control.
+    return items.filter(e=>!items.some(parent=>parent!==e&&parent.contains?.(e)));
+  }
+  function removalAction(){
+    const items=visibleActions();
+    const popups=new Set(items.map(e=>e.closest?.('ytmusic-menu-popup-renderer')));
+    if(popups.size>1)throw Error('Multiple menus are open. Close them and try again.');
+    const matches=items.filter(e=>{
+      const labels=[e.textContent,e.getAttribute('aria-label'),e.querySelector?.('[role="menuitem"]')?.getAttribute('aria-label')]
+        .map(menuLabel).filter(Boolean);
+      return labels.length>0&&labels.every(label=>queueActions.has(label));
+    });
+    if(matches.length>1)throw Error('Multiple queue actions found. Check the player.');
+    const item=matches[0];
+    const disabled='[disabled],[aria-disabled="true"]';
+    return enabled(item)&&!item.closest?.(disabled)&&!item.querySelector?.(disabled)?item:null;
+  }
+  function click(node) { if (!enabled(node)) throw Error('Control unavailable in this player layout.'); node.click(); }
+  async function confirm(fn) {
+    if(fn())return true;
+    for(let i=0;i<10;i++){await wait(220);if(fn())return true;}
+    return false;
+  }
+  function drag(source,target) {
+    const view=doc.defaultView, start=source.getBoundingClientRect(), end=target.getBoundingClientRect();
+    if (!start.width || !end.width || !view?.PointerEvent) return false;
+    const x=start.left+start.width/2, y=start.top+start.height/2;
+    const x2=end.left+end.width/2, y2=end.top+end.height/2;
+    const at=(el,type,clientX,clientY,buttons) => el.dispatchEvent(new view.PointerEvent(type,
+      {bubbles:true,composed:true,cancelable:true,pointerId:1,pointerType:'mouse',isPrimary:true,clientX,clientY,button:0,buttons}));
+    at(source,'pointerdown',x,y,1);
+    for(let i=1;i<=7;i++){const xx=x+(x2-x)*i/7, yy=y+(y2-y)*i/7;
+      at(doc.elementFromPoint(xx,yy)||target,'pointermove',xx,yy,1);}
+    at(doc.elementFromPoint(x2,y2)||target,'pointerup',x2,y2,0);
+    return true;
+  }
+  function htmlDrag(source,target) {
+    const w=doc.defaultView;
+    if(!w?.DragEvent || !w?.DataTransfer)return false;
+    const dt=new w.DataTransfer();
+    const send=(el,type)=>el.dispatchEvent(new w.DragEvent(type,{bubbles:true,composed:true,cancelable:true,dataTransfer:dt}));
+    send(source,'dragstart');send(target,'dragenter');send(target,'dragover');send(target,'drop');send(source,'dragend');
+    return true;
+  }
+  async function perform(token,resuming=false) {
+    if(busy)return null;
+    busy=true;
+    let status='error',detail='';
+    try {
+      const cmd=unpack(token),s=snapshot();
+      if(!cmd || cmd.rev!==s.payload.rev) throw Error('Player changed. Refresh and try again.');
+      const {op,arg}=cmd;
+      const {video,buttons,rows,selected}=s;
+      const target=rows[arg];
+      if(s.payload.state==='waiting' && op!==OP.REFRESH)throw Error('Start a track in YouTube Music first.');
+      switch(op){
+        case OP.REFRESH: break;
+        case OP.PAGE:
+          if(!selected||arg>s.lastPage)throw Error('The queue page is no longer available.');
+          page=arg;break;
+        case OP.PLAYBACK:
+          if(arg!==0&&arg!==1)throw Error('Invalid playback command.');
+          // On a restored session the site may still be loading the saved
+          // track. Let its controller load and play it instead of racing the
+          // site's pause/reset of the underlying video element.
+          if(resuming&&arg===1){
+            if(!video)throw Error('Waiting for the player.');
+            if(!video.paused)break;
+            if(enabled(buttons.playback)&&!/^pause\b/i.test(aria(buttons.playback))){
+              click(buttons.playback);
+              // The worker checks the actual media clock before acknowledging
+              // Resume. Never click a toggle twice during asynchronous startup.
+              break;
+            }
+          }
+          if(video){
+            if(arg===1){
+              const started=await Promise.race([
+                Promise.resolve(video.play()).then(()=>true),wait(2400).then(()=>false)
+              ]);
+              if(!started||video.paused||video.readyState<3)throw Error('Playback has not started yet.');
+            }else video.pause();
+          }
+          else click(buttons.playback);
+          if(!await confirm(()=>video ? video.paused===(arg===0) : (arg===1?/pause/i:/play/i).test(aria(buttons.playback))))
+            throw Error('The player did not confirm the playback change.');
+          break;
+        case OP.PREVIOUS: case OP.NEXT: {
+          const before=JSON.stringify([s.payload.track.title,selected?.id,locationKey()]), previous=s.payload.position;
+          click(op===OP.NEXT?buttons.next:buttons.previous);
+          if(!await confirm(()=>{const t=snapshot();return JSON.stringify([t.payload.track.title,t.selected?.id,locationKey()])!==before ||
+            (op===OP.PREVIOUS && previous>3 && t.payload.position<2);})) throw Error('No track change confirmed.');
+          break;
+        }
+        case OP.SEEK:{
+          if(!s.payload.cap.seek||arg>100)throw Error('Seeking unavailable.');
+          const target=s.timing.duration*(arg/100);
+          if(s.timing.source==='player'&&s.timing.seek===true){
+            s.root.dispatchEvent(new CustomEvent('music-deck-seek-track',{bubbles:true,detail:JSON.stringify({
+              video:s.activeVideo,entry:s.activeEntry,duration:s.timing.duration,target
+            })}));
+          }else{
+            const offset=Math.max(0,video.currentTime-s.timing.position);
+            video.currentTime=offset+target;
+          }
+          if(!await confirm(()=>{
+            const t=snapshot().payload;
+            return t.trackSerial===s.payload.trackSerial&&Math.abs(t.position-target)<1.5;
+          }))throw Error('Seek was not confirmed.');
+          break;}
+        case OP.VOLUME:
+          if(!video||arg>100)throw Error('Volume unavailable.');
+          video.volume=arg/100;if(arg>0)video.muted=false;
+          if(!await confirm(()=>Math.abs(video.volume-arg/100)<0.015))throw Error('Volume change not confirmed.');
+          break;
+        case OP.SHUFFLE: case OP.REPEAT: {
+          const b=op===OP.SHUFFLE?buttons.shuffle:buttons.repeat;
+          const mode=()=>[aria(b),b?.getAttribute('aria-pressed'),b?.getAttribute('class')].join('|');
+          const before=mode(); click(b);
+          if(!await confirm(()=>mode()!==before || (op===OP.SHUFFLE && snapshot().payload.rev!==cmd.rev)))throw Error('Mode change not confirmed.');
+          break;
+        }
+        case OP.SELECT: {
+          if(!selected||!target?.play||target===selected)throw Error('Track cannot be selected.');
+          const check=snapshot(),live=check.rows[arg];
+          if(check.payload.rev!==cmd.rev||live?.id!==target.id||live.el!==target.el||!live.play)
+            throw Error('Queue changed. Tap the track again.');
+          click(live.play);
+          if(!await confirm(()=>{
+            const t=snapshot(),marked=t.selected;
+            if(!marked)return false;
+            if(!target.videoId)return marked.id===target.id;
+            if(t.activeVideo!==target.videoId||marked.videoId!==target.videoId)return false;
+            if(target.entryId&&marked.entryId&&!target.autoplay)return target.entryId===marked.entryId;
+            return marked.id===target.id||s.all.filter(r=>r.videoId===target.videoId).length===1;
+          }))throw Error('YouTube Music did not confirm the selected track. Check the player.');
+          break;
+        }
+        case OP.REMOVE: {
+          if(!selected||!target||target===selected||target.autoplay)throw Error('Track cannot be removed.');
+          if(visibleActions().length)throw Error('Close the open YouTube Music menu before removing a track.');
+          click(target.menu);
+          let candidate;
+          await confirm(()=>{candidate=removalAction();return !!candidate;});
+          const recheck=snapshot();
+          if(recheck.payload.rev!==cmd.rev || recheck.selected?.id!==selected.id || recheck.rows[arg]?.id!==target.id ||
+             !target.el.isConnected || !enabled(recheck.rows[arg]?.menu))
+            throw Error('The queue changed while opening the menu.');
+          const item=removalAction();
+          if(!candidate||!item||candidate.isSameNode?.(item)===false)
+            throw Error('Could not identify a queue removal action. Check the menu on your computer.');
+          click(item);
+          if(!await confirm(()=>{const t=snapshot();return t.all.length===s.all.length-1&&!t.all.some(r=>r.id===target.id);}))
+            throw Error('YouTube Music did not confirm removal.');
+          break;
+        }
+        case OP.PLAY_NEXT:
+        case OP.MOVE: {
+          const next=op===OP.PLAY_NEXT;
+          const a=next?target:rows[Math.floor(arg/32)], b=next?s.all[s.currentIndex+1]:rows[arg%32];
+          if(!selected||!a||!b||a.autoplay||b.autoplay||a===selected||b===selected||a===b)throw Error('These rows cannot be reordered.');
+          if(a.direct&&b.direct){
+            // Compare player IDs in order, including entry IDs when available.
+            // The PWA may replace the actual DOM nodes during a reorder.
+            const key=r=>JSON.stringify([r.videoId,r.entryId]);
+            const expected=s.all.map(key);
+            const original=JSON.stringify(expected);
+            expected.splice(s.all.indexOf(a),1);
+            expected.splice(s.all.indexOf(b),0,key(a));
+            if(JSON.stringify(expected)===original)throw Error('These entries have identical player IDs.');
+            s.root.dispatchEvent(new CustomEvent('music-deck-move-item',{bubbles:true,
+              detail:JSON.stringify({from:a.index,to:b.index,current:selected.index})}));
+            if(!await confirm(()=>{
+              const t=snapshot();
+              return t.currentIndex===s.currentIndex&&t.all.length===expected.length&&
+                t.all.every((row,i)=>key(row)===expected[i]);
+            }))throw Error('YouTube Music did not confirm the new order. Refresh the queue.');
+            if(next)page=0;
+            break;
+          }
+          if(!a.handle||!b.handle)throw Error('These rows cannot be reordered.');
+          const ids=s.all.map(r=>r.id), original=ids.join(','), expected=ids.slice();
+          const src=expected.indexOf(a.id),dst=expected.indexOf(b.id);expected.splice(src,1);expected.splice(dst,0,a.id);
+          a.el.scrollIntoView({block:'nearest'});b.el.scrollIntoView({block:'nearest'});
+          const matches=()=>snapshot().all.map(r=>r.id).join(',')===expected.join(',');
+          const attempted=drag(a.handle,b.handle);
+          const moved=attempted&&await confirm(matches);
+          if(!moved){
+            const check=snapshot();
+            if(check.payload.rev!==cmd.rev || check.all.map(r=>r.id).join(',')!==original)throw Error('Queue changed during the move. Refresh before trying again.');
+            if(!htmlDrag(a.handle,b.handle)||!await confirm(matches))throw Error('This YouTube Music layout did not accept remote drag.');
+          }
+          if(next)page=0;
+          break;
+        }
+        default: throw Error('Unknown command.');
+      }
+      status='ok';detail='Applied';
+    } catch(error){detail=clean(error.message,145)||'Command failed';}
+    finally {
+      // Rotate even on a failure: the same numeric command must not be replayed.
+      if(unpack(token)?.rev===rev)rev=rev===MAX_REV?1:rev+1;
+      ack={token,status,detail};busy=false;
+    }
+    return snapshot().payload;
+  }
+  return {capture:()=>snapshot().payload,perform,localAction};
+};

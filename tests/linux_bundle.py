@@ -1,0 +1,105 @@
+"""Run on Linux. Install and remove the shipped archive in a temporary Chrome profile."""
+import json
+import os
+import platform
+import queue
+import struct
+import subprocess
+import tarfile
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+project = Path(__file__).resolve().parents[1]
+version = json.loads((project / 'extension/manifest.json').read_text())['version']
+archive = project / f'dist/{version}/Music-Deck-{version}-Linux.tar.gz'
+settings = {'pages': [{'id': 'existing'}], 'shortcuts': [], 'unrelated': 'unchanged'}
+original = settings.copy()
+commands = queue.Queue()
+push = {}
+revision = 1
+
+class MockAgent(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def respond(self, value):
+        self.send_response(200)
+        self.send_header('X-Config-Version', str(revision))
+        self.end_headers()
+        self.wfile.write(json.dumps(value).encode())
+
+    def do_GET(self):
+        self.respond(settings if self.path == '/api/settings' else {'data': push})
+
+    def do_PUT(self):
+        global revision, settings
+        assert self.path == '/api/settings'
+        assert self.headers['X-Config-Version'] == str(revision)
+        settings = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        revision += 1
+        self.respond({})
+
+    def do_POST(self):
+        global push
+        if self.path.startswith('/api/run/musicdeckcmd?value='):
+            commands.put(self.path.split('=')[1])
+        else:
+            assert self.path == '/api/push/music_deck_v2?ttl=35'
+            push = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.respond({})
+
+    def do_DELETE(self):
+        self.respond({})
+
+def receive():
+    n, = struct.unpack('<I', host.stdout.read(4))
+    return json.loads(host.stdout.read(n))
+
+def exchange(**msg):
+    body = json.dumps(dict(port=port, **msg)).encode()
+    host.stdin.write(struct.pack('<I', len(body)) + body)
+    host.stdin.flush()
+    result = receive()
+    assert result['ok'], result
+    return result
+
+with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0), MockAgent) as agent:
+    threading.Thread(target=agent.serve_forever, daemon=True).start()
+    port = agent.server_port
+    config = Path(tmp) / 'config'
+    env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(config))
+    with tarfile.open(archive) as tar:
+        tar.extractall(tmp, filter='data')
+    base = Path(tmp) / 'Music Deck'
+    def command(name):
+        return [base / f'{name}.sh', '--quiet', '--port', str(port)]
+    for _ in range(2):
+        subprocess.run(command('Install'), env=env, check=True, timeout=12, capture_output=True)
+    assert revision == 2 and len(settings['pages']) == 2
+    manifest = config / 'google-chrome/NativeMessagingHosts/com.phoneboxcommunity.musicdeck.json'
+    native = json.loads(manifest.read_text())
+    installed = Path(native['path'])
+    assert installed.is_file() and settings['shortcuts'][0]['cmd'] == str(installed)
+    assert (installed.parent / 'extension/manifest.json').exists()
+    with subprocess.Popen([installed,native['allowed_origins'][0]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
+        try:
+            assert exchange(op='setup')['port'] == port
+            state = dict(schema=2, state='ready', rev=123, observedAt=int(time.time()*1000), cap=dict(refresh=True))
+            assert exchange(op='exchange', stream=True, active=True, state=state)['stream']
+            with subprocess.Popen(command('Verify'), env=env) as verify:
+                token = commands.get(timeout=5)
+                subprocess.run([installed, '--command', token], env=env, check=True, timeout=5)
+                event = receive()
+                assert event['token'] == int(token) and event['event'] == 'command'
+                state.update(rev=124,ack=dict(token=int(token),status='ok'))
+                exchange(op='publish', state=state)
+                assert verify.wait(10) == 0
+        finally:
+            host.stdin.close()
+            host.wait(5)
+    subprocess.run(command('Uninstall'), env=env, check=True, timeout=10)
+    assert settings == original and not manifest.exists() and not installed.exists()
+    print('Linux lifecycle and refresh passed:', platform.machine())

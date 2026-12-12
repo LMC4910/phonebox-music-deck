@@ -1,0 +1,148 @@
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const drain=()=>new Promise(resolve=>setImmediate(resolve));
+async function fixture(initial=true){
+  const calls=[],writes=[],ports=[];
+  let tick,removed,tabs=[{id:17}],enabled=initial===null?undefined:initial,port=8765,reloads=0;
+  let unavailable=false,offset=0;
+  const timing={};
+  const chrome={storage:{
+    local:{get:async()=>({enabled,port}),set:async config=>{enabled=config.enabled;port=config.port;}},session:{set:async()=>{}}
+  },tabs:{onRemoved:{addListener(fn){removed=fn;}},query:async()=>tabs,sendMessage:async(id,m)=>{
+    if(unavailable)throw Error('Page is navigating');
+    if(m.type==='apply')calls.push(m.token);
+    return {rev:33,schema:2,state:'ready',playback:'playing',...timing};
+  }},runtime:{
+    onMessage:{addListener(){}},reload(){reloads++;},
+    connectNative(){
+      const p={onMessage:{addListener(f){p.receive=f;}},onDisconnect:{addListener(f){p.lost=f;}},
+        disconnect(){},postMessage(m){writes.push(m);}};
+      ports.push(p);return p;
+    }
+  }};
+  const ctx=vm.createContext({chrome,Date:class extends Date {static now(){return Date.now()+offset;}},
+    importScripts(){},setTimeout,clearTimeout,setInterval(fn){tick=fn;return 1;},clearInterval(){}});
+  for(const file of ['protocol','discovery','artwork','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
+  await drain();
+  const event={event:'command',token:ctx.MusicProtocol.pack(33,11),sent:Date.now()};
+  return {writes,calls,ports,event,tick,timing,reloads:()=>reloads,send:ports[0]?.receive,extra(){tabs.push({id:22});},
+    close(id){tabs=tabs.filter(t=>t.id!==id);removed(id);},disable(){enabled=false;},
+    disconnect(value){unavailable=value;},advance(ms){offset+=ms;}};
+}
+test('a sleep gap expires a queued command and the worker accepts a fresh one after wake',async()=>{
+  const f=await fixture(),gap=15*60*1000;
+  f.send(f.event);
+  f.advance(gap);
+  f.send({ok:true,stream:true});await drain();
+  assert.deepEqual(f.calls,[]);
+  f.ports[0].lost();
+  const recovery=f.tick();await drain();
+  assert.equal(f.ports.length,2);
+  const reply=f.ports[1].receive;
+  reply({ok:true,stream:true});await recovery;
+  assert.deepEqual(f.calls,[]);
+  reply({...f.event,sent:Date.now()+gap});await drain();
+  assert.deepEqual(f.calls,[f.event.token]);
+  reply({ok:true});await drain();
+});
+test('the worker publishes a repeated track reset and desktop seek before the next heartbeat',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  async function sample(position,at){
+    Object.assign(f.timing,{trackSerial:1,position,observedAt:at,duration:180});
+    const done=f.tick();await drain();f.send({ok:true,stream:true});await done;
+    return f.writes.at(-1).state;
+  }
+  assert.equal((await sample(179,1000)).position,179);
+  assert.equal((await sample(.2,2200)).position,.2);
+  assert.equal((await sample(77,2400)).position,77);
+});
+test('a transient capture failure on the same tab does not publish a false standby frame',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  f.disconnect(true);await f.tick();
+  assert.equal(f.writes.length,1);
+  f.disconnect(false);const ready=f.tick();await drain();
+  f.send({ok:true,stream:true});await ready;
+  assert.equal(f.writes.length,2);assert.equal(f.writes[1].active,true);
+  assert.equal(f.writes.some(m=>m.state?.state==='offline'),false);
+});
+test('closing the player during publish cancels queued commands and pushes standby without polling',async()=>{
+  const f=await fixture();
+  assert.equal(f.writes[0].state.playback,'playing');
+  f.send(f.event);f.close(17);
+  f.send({ok:true,stream:true});await drain();
+  assert.deepEqual(f.calls,[]);
+  assert.equal(f.writes.length,2);
+  assert.equal(f.writes[1].active,false);
+  assert.equal(f.writes[1].state.state,'offline');
+  assert.equal(f.writes[1].state.canWake,true);
+  f.send({ok:true,stream:true});await drain();
+});
+test('unrelated tabs do not trigger a change and a surviving player stays connected',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  f.close(50);await drain();assert.equal(f.writes.length,1);
+  f.extra();f.close(17);await drain();
+  assert.equal(f.writes[1].state.playback,'playing');
+  assert.equal(f.writes[1].active,true);
+  f.send({ok:true,stream:true});await drain();
+});
+test('an upgrade waits for an in-flight command and its confirmation before reloading',async()=>{
+  const f=await fixture();
+  f.send(f.event);
+  f.send({event:'installed',version:'0.9.0'});
+  assert.equal(f.reloads(),0);
+  f.send({ok:true,stream:true});await drain();
+  assert.deepEqual(f.calls,[f.event.token]);
+  assert.equal(f.reloads(),0);
+  f.send({ok:true});await drain();
+  assert.equal(f.reloads(),1);
+});
+test('only a valid installation event can request reload on an idle native link',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  f.send({event:'installed',version:'malformed'});
+  assert.equal(f.reloads(),0);
+  f.send({event:'installed',version:'0.8.1'});
+  assert.equal(f.reloads(),1);
+});
+test('Chrome approval starts an installed bundle on its configured port, respecting opt-out',async()=>{
+  const fresh=await fixture(null);
+  assert.equal(fresh.writes[0].op,'setup');
+  fresh.send({ok:true,installed:true,port:9134});await drain();
+  assert.equal(fresh.writes[1].op,'exchange');assert.equal(fresh.writes[1].port,9134);
+  fresh.send({ok:true,stream:true});await drain();
+  assert.equal((await fixture(false)).ports.length,0);
+  const missing=await fixture(null);
+  missing.send({ok:false});await drain();assert.equal(missing.writes.length,1);
+});
+test('stream command during exchange is separate from response and dispatched without polling',async()=>{
+  const f=await fixture();
+  assert.equal(f.writes[0].stream,true);
+  f.send(f.event);await drain();assert.deepEqual(f.calls,[]);
+  f.send({ok:true,stream:true});await drain();
+  assert.deepEqual(f.calls,[f.event.token]);assert.equal(f.writes[1].op,'publish');
+  f.send({ok:true});await drain();
+  f.ports[0].lost();void f.tick();await drain();
+  assert.equal(f.ports.length,2);
+  f.send(f.event);f.ports[1].receive({ok:true});await drain();
+  assert.equal(f.calls.length,1);
+});
+test('stream discards invalid, stale, disabled and ambiguous-source commands',async()=>{
+  for(const change of [f=>f.extra(),f=>f.disable(),f=>f.event.sent-=7100,f=>f.event.sent+=2000,f=>f.event.token=1]){
+    const f=await fixture();
+    f.send({ok:true});await drain();change(f);f.send(f.event);await drain();
+    assert.deepEqual(f.calls,[]);
+  }
+});
+test('one Windows clock tick of skew does not drop a fresh command',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  f.send({...f.event,sent:Date.now()+16});await drain();
+  assert.deepEqual(f.calls,[f.event.token]);f.send({ok:true});await drain();
+});
+test('legacy exchange still accepts the numeric response',async()=>{
+  const f=await fixture();
+  f.send({ok:true,token:f.event.token});await drain();
+  assert.deepEqual(f.calls,[f.event.token]);f.send({ok:true});await drain();
+});

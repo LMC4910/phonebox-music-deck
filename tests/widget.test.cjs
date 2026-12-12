@@ -1,0 +1,252 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+function open(file){
+  const nodes={},listeners={},timers=[];
+  class El {
+    constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.handlers={};this.dataset={};this.scrollTop=0;
+      this.classList={add(){},remove(){}};this.textContent='';this.value='';}
+    append(...x){this.children.push(...x);}
+    replaceChildren(...x){this.children=x;}
+    getAttribute(k){return this.attrs[k]??null;}
+    setAttribute(k,v){this.attrs[k]=v;}
+    hasAttribute(k){return k in this.attrs;}
+    removeAttribute(k){delete this.attrs[k];}
+    addEventListener(k,f){this.handlers[k]=f;}
+    click(){if(!this.disabled){const e={currentTarget:this};this.onclick?.(e);this.handlers.click?.(e);}}
+    querySelectorAll(){return [];}
+  }
+  const document={activeElement:null,getElementById:id=>nodes[id]??=new El(id),createElement:tag=>new El(tag)};
+  const calls=[],window={phonebox:{data:{push:{}},on(type,fn){listeners[type]=fn;},run(...args){calls.push(args);}}};
+  const ctx=vm.createContext({document,window,setInterval(fn){listeners.tick=fn;},setTimeout(fn){timers.push(fn);return timers.length;}});
+  let source=fs.readFileSync(__dirname+'/../'+file,'utf8');
+  vm.runInContext(source.match(/<script>([\s\S]*)<\/script>/)[1],ctx);
+  return {nodes,ctx,window,listeners,timers,calls};
+}
+test('a closed player clears progress and controls, even if the last push is replayed',()=>{
+  for(const playback of ['playing','buffering']){
+    const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;
+    let now=Date.now();w.ctx.Date={now:()=>now};
+    const playing={schema:2,state:'ready',observedAt:now+30000,rev:7,track:{title:'Song'},playback,
+      transport:'stream',position:41,duration:123,cap:{play:true,next:true},rows:[{title:'Song',current:true}]};
+    const push=data=>w.listeners.push({[KEY]:{data}});
+    push(playing);assert.equal(w.nodes.play.textContent,'Pause');
+    now+=4500;push(playing);assert.equal(w.nodes.next.disabled,false);
+    now+=2500;w.listeners.tick();
+    assert.equal(w.nodes.play.textContent,'Resume music');
+    assert.equal(w.nodes.badge.textContent,'Standby');
+    assert.equal(w.nodes.at.textContent,'0:00');
+    assert.equal(w.nodes.next.disabled,true);
+    assert.equal(w.nodes.items.children.length,0);
+    assert.equal(w.calls.length,0);
+    push({...playing,observedAt:now+30000});assert.equal(w.nodes.play.textContent,'Pause');
+    push({schema:2,state:'offline',canWake:true,observedAt:now+30001});
+    push(playing);assert.equal(w.nodes.play.textContent,'Resume music');
+    assert.equal(w.nodes.connection.textContent,'Offline');
+  }
+});
+test('empty updates, reordered pushes and a slow desktop clock do not flash Standby or retarget taps',()=>{
+  const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;
+  let now=Date.now();w.ctx.Date={now:()=>now};
+  const playing={schema:2,state:'ready',observedAt:now-6100,rev:9,track:{title:'Song'},playback:'playing',
+    duration:150,position:12,cap:{play:true},rows:[{title:'Song',current:true},{title:'First',play:true}]};
+  const push=data=>w.listeners.push({[KEY]:{data}});
+  push(playing);
+  const old=w.nodes.items.children[1].children[1];
+  now+=700;
+  push({...playing,observedAt:now-6100});
+  for(let i=0;i<3;i++){
+    now+=750;w.listeners.push({});w.listeners.tick();
+    assert.equal(w.nodes.badge.textContent,'Playing');
+    assert.equal(w.nodes.items.children[1].children[1],old);
+  }
+  push({schema:2,state:'offline',observedAt:playing.observedAt});
+  assert.equal(w.nodes.badge.textContent,'Playing');
+  push({...playing,observedAt:now-6100,rev:10,rows:[playing.rows[0],{title:'Second',play:true}]});
+  old.click();assert.equal(w.calls.length,0);
+  w.nodes.items.children[1].children[1].click();assert.equal(w.calls.length,1);
+  assert.equal(w.ctx.MusicProtocol.unpack(w.calls[0][1]).rev,10);
+  now+=7100;w.listeners.tick();assert.equal(w.nodes.badge.textContent,'Standby');
+});
+test('a song change resets the clock and any open seek even for identical titles and durations',()=>{
+  const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;
+  let now=Date.now();w.ctx.Date={now:()=>now};
+  const push=(trackSerial,position,playback='playing')=>w.listeners.push({[KEY]:{data:{
+    schema:2,state:'ready',observedAt:now,track:{title:'Repeat'},trackSerial,position,duration:180,
+    playback,playbackRate:1.5,rev:trackSerial,cap:{seek:true}}}});
+  push(1,179);assert.equal(w.nodes.at.textContent,'2:59');
+  w.nodes.seek.value='90';w.nodes.seek.oninput();
+  now+=1000;push(2,.2);
+  assert.equal(w.nodes.at.textContent,'0:00');assert.equal(w.nodes.seek.value,'0');
+  w.nodes.seek.onchange();assert.equal(w.calls.length,0);
+  now+=2000;w.listeners.tick();assert.equal(w.nodes.at.textContent,'0:03');
+  push(2,3.2,'paused');now+=2500;w.listeners.tick();assert.equal(w.nodes.at.textContent,'0:03');
+  push(2,48,'buffering');now+=1000;w.listeners.tick();assert.equal(w.nodes.at.textContent,'0:48');
+});
+test('a missing song clock freezes elapsed time and releases an old seek on recovery',()=>{
+  const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;
+  let now=Date.now();w.ctx.Date={now:()=>now};
+  const push=(trackSerial,position,clockSource)=>w.listeners.push({[KEY]:{data:{
+    schema:2,state:'ready',observedAt:now,trackSerial,position,duration:180,clockSource,
+    playback:'playing',rev:trackSerial,cap:{seek:clockSource!=='pending',play:true}}}});
+  push(1,133,'player');
+  w.nodes.seek.value='80';w.nodes.seek.oninput();w.nodes.seek.onchange();
+  assert.equal(w.calls.length,1);
+  now+=100;push(1,133,'pending');
+  now+=2400;w.listeners.tick();
+  assert.equal(w.nodes.at.textContent,'2:13');assert.equal(w.nodes.seek.disabled,true);
+  push(2,0,'pending');
+  now+=1400;w.listeners.tick();
+  assert.equal(w.nodes.at.textContent,'0:00');assert.equal(w.nodes.seek.value,'0');
+  push(2,1.4,'player');
+  assert.equal(w.nodes.at.textContent,'0:01');assert.equal(w.nodes.seek.disabled,false);
+  assert.equal(w.calls.length,1);
+});
+test('live widget uses a numeric shortcut, blocks while pending and matches acknowledged token',()=>{
+  const w=open('widget/music-deck.html'), proto=w.ctx.MusicProtocol, {KEY,OP}=proto;
+  assert.equal(w.nodes.play.textContent,'Resume music');assert.equal(w.nodes.demoLabel.hidden,true);
+  const p={schema:2,rev:19,state:'ready',queueMode:'up-next',observedAt:Date.now(),track:{title:'Current'},cap:{play:true,refresh:true},
+    rows:[{title:'Current',current:true},{title:'<b>Next</b>',play:true,remove:true,move:true}]};
+  w.listeners.push({[KEY]:{data:p}});
+  assert.equal(w.nodes.title.textContent,'Current');assert.equal(w.nodes.items.children[1].children[1].textContent,'<b>Next</b>');
+  w.nodes.play.click();const token=proto.pack(19,OP.PLAYBACK,1);
+  assert.deepEqual(w.calls,[['musicdeckcmd',token]]);assert.equal(w.nodes.play.disabled,true);
+  w.listeners.push({[KEY]:{data:{...p,ack:{token:token+1,status:'ok'}}}});
+  assert.equal(w.nodes.play.disabled,true);
+  w.listeners.push({[KEY]:{data:{...p,rev:20,ack:{token,status:'ok'}}}});
+  assert.equal(w.nodes.play.disabled,false);assert.equal(w.nodes.status.textContent,'Updated on PC.');
+  const remove=w.nodes.items.children[1].children[2].children.at(-1);
+  remove.click();assert.equal(w.calls.length,1);remove.click();
+  assert.deepEqual(w.calls[1],['musicdeckcmd',proto.pack(20,OP.REMOVE,1)]);
+});
+test('later pages show the actual position, keep the marker and can promote the first visible song',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  const state={schema:2,rev:81,state:'ready',queueMode:'up-next',queuePage:0,queueOffset:0,queueTotal:71,
+    observedAt:Date.now(),rows:[{title:'Current',current:true},...Array.from({length:29},()=>({title:'Song',move:true}))]};
+  const push=()=>w.listeners.push({[KEY]:{data:state}});
+  push();assert.equal(w.nodes.pager.hidden,false);
+  assert.equal(w.nodes.earlier.disabled,true);
+  assert.equal(w.nodes.qCaption.textContent,'Tracks 2–30 of 71');
+  w.nodes.later.click();assert.equal(w.calls[0][1],pack(81,OP.PAGE,1));
+  state.queuePage=1;state.rev++;state.ack={token:w.calls[0][1],status:'ok'};push();
+  assert.equal(w.nodes.qCaption.textContent,'Tracks 31–59 of 71');
+  assert.equal(w.nodes.items.children[0].attrs['aria-current'],'true');
+  w.nodes.items.children[1].children[2].children[0].click();
+  assert.equal(w.calls[1][1],pack(82,OP.PLAY_NEXT,1));
+});
+test('autoplay tracks are labeled, selectable and have no edit controls',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  w.listeners.push({[KEY]:{data:{schema:2,state:'ready',rev:29,observedAt:Date.now(),queueMode:'up-next',
+    rows:[{title:'Current',current:true},{title:'Next',artist:'Singer',autoplay:true,play:true,move:true,remove:true}]}}});
+  const row=w.nodes.items.children[1],label=row.children[1];
+  assert.equal(label.children.at(-1).textContent,'Autoplay · Singer');
+  assert.equal(row.children[2].children.length,0);
+  label.click();assert.equal(w.calls[0][1],pack(29,OP.SELECT,1));
+});
+test('demo build is clearly labeled and renders without a PhoneBox connection',()=>{
+  const w=open('preview/music-deck-demo.html');
+  assert.equal(w.window.IS_MUSIC_DEMO,true);assert.equal(w.nodes.demoLabel.hidden,false);
+  assert.equal(w.nodes.title.textContent,'First Light');
+  assert.equal(w.nodes.items.children.length,6);
+});
+test('queue search retains real row offsets and Play next targets the first upcoming row',()=>{
+  const w=open('widget/music-deck.html'), {KEY,OP,pack}=w.ctx.MusicProtocol;
+  const state={schema:2,rev:39,state:'ready',queueMode:'up-next',provider:'YouTube Music',transport:'stream',
+    observedAt:Date.now(),rows:[{title:'A',current:true},{title:'B',move:true},{title:'C',move:true},
+      {title:'D',artist:'Beyoncé',play:true,move:true,remove:true}]};
+  const push=()=>w.listeners.push({[KEY]:{data:state}});
+  push();
+  assert.equal(w.nodes.source.textContent,'YouTube Music');
+  assert.equal(w.nodes.connection.textContent,'Live');
+  const search=q=>{w.nodes.search.value=q;w.nodes.search.oninput();};
+  search('other');assert.equal(w.nodes.matches.textContent,'No matching tracks');
+  search('BEYONCE');assert.equal(w.nodes.matches.textContent,'1 of 4 loaded');
+  const row=()=>w.nodes.items.children[0];
+  assert.equal(row().dataset.index,3);
+  const next=row().children[2].children[0];assert.equal(next.textContent,'Play next');
+  next.click();assert.deepEqual(w.calls[0],['musicdeckcmd',pack(39,OP.MOVE,3*32+1)]);
+  state.rev++;state.ack={token:w.calls[0][1],status:'ok'};push();
+  row().children[1].click();assert.equal(w.calls[1][1],pack(40,OP.SELECT,3));
+});
+test('late thumbnails preserve an armed removal, reject remote URLs and clear on stale state',()=>{
+  const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;
+  const state={schema:2,rev:8,state:'ready',queueMode:'up-next',observedAt:Date.now(),
+    rows:[{title:'Now',current:true},{title:'Next',art:'https://example.org',remove:true}]};
+  const push=()=>w.listeners.push({[KEY]:{data:state}});
+  push();
+  const li=w.nodes.items.children[1],img=li.children[1].children[0];
+  assert.equal(img.hidden,true);
+  li.children[2].children.at(-1).click();
+  state.rows[1].art='data:image/webp;base64,AAAA';push();
+  assert.equal(img.src,state.rows[1].art);assert.equal(img.hidden,false);
+  assert.equal(w.nodes.items.children[1],li);
+  assert.equal(li.children[2].children.at(-1).dataset.confirm,'yes');
+  w.ctx.Date={now:()=>state.observedAt+36000};w.listeners.tick();
+  assert.equal(w.nodes.items.children.length,0);
+});
+test('standby remains actionable across expired snapshots and only sends one resume command',()=>{
+  const w=open('widget/music-deck.html'), {KEY,OP,unpack}=w.ctx.MusicProtocol;
+  const push=s=>w.listeners.push({[KEY]:{data:{schema:2,observedAt:Date.now(),...s}}});
+  push({state:'offline',canWake:true});
+  w.nodes.play.click();w.nodes.play.click();
+  assert.equal(w.calls.length,1);
+  const token=w.calls[0][1];
+  assert.equal(unpack(token).op,OP.RESUME);
+  push({state:'starting',notice:'Connecting…'});
+  assert.equal(w.nodes.play.disabled,true);
+  assert.equal(w.nodes.status.textContent,'Connecting…');
+  push({state:'ready',rev:42,playback:'playing',cap:{play:true},ack:{token,status:'ok'}});
+  assert.equal(w.nodes.play.textContent,'Pause');
+  push({state:'offline',canWake:false});
+  assert.equal(w.nodes.play.disabled,true);
+  w.ctx.Date={now:()=>Date.now()+36000};w.listeners.tick();
+  assert.equal(w.nodes.play.textContent,'Resume music');
+});
+test('buffering at startup offers a single Resume retry and ordinary buffering keeps Pause',()=>{
+  const w=open('widget/music-deck.html'), {KEY,OP,unpack}=w.ctx.MusicProtocol;
+  const push=s=>w.listeners.push({[KEY]:{data:{schema:2,observedAt:Date.now(),rev:42,state:'ready',
+    canWake:true,playback:'buffering',duration:0,position:0,cap:{play:true},...s}}});
+  push({duration:180,position:10});
+  assert.equal(w.nodes.play.textContent,'Pause');
+  push({canWake:false});
+  assert.equal(w.nodes.play.textContent,'Pause');
+  push({});
+  assert.equal(w.nodes.play.textContent,'Retry playback');
+  w.nodes.play.click();w.nodes.play.click();
+  assert.equal(w.calls.length,1);
+  const token=w.calls[0][1];
+  assert.equal(unpack(token).op,OP.RESUME);
+  push({duration:180,ack:{token,status:'error',detail:'Check the player.'}});
+  assert.equal(w.nodes.play.textContent,'Retry playback');
+  assert.equal(w.nodes.play.disabled,false);
+});
+test('choosing a player sends an index bound to the displayed player list',()=>{
+  const w=open('widget/music-deck.html'), {KEY,OP,pack}=w.ctx.MusicProtocol;
+  w.listeners.push({[KEY]:{data:{schema:2,observedAt:Date.now(),rev:56,state:'multiple-sources',players:['One','Two']}}});
+  w.nodes.players.children[1].click();
+  assert.deepEqual(w.calls,[['musicdeckcmd',pack(56,OP.PLAYER,1)]]);
+});
+test('sliders coalesce while an unrelated command awaits its new revision',()=>{
+  const w=open('widget/music-deck.html'), {KEY,OP,pack}=w.ctx.MusicProtocol;
+  const state={schema:2,rev:19,state:'ready',observedAt:Date.now(),cap:{play:true,volume:true,seek:true},track:{title:'A'}};
+  const push=()=>w.listeners.push({[KEY]:{data:state}});
+  push();w.nodes.play.click();
+  assert.equal(w.nodes.volume.disabled,false);
+  for(const v of [14,25,39]){w.nodes.volume.value=String(v);w.nodes.volume.onchange();}
+  assert.equal(w.calls.length,1);
+  state.rev++;state.ack={token:w.calls[0][1],status:'ok'};push();
+  assert.deepEqual(w.calls[1],['musicdeckcmd',pack(20,OP.VOLUME,39)]);
+  w.nodes.seek.value='45';w.nodes.seek.oninput();w.nodes.seek.onchange();
+  state.track.title='B';state.rev++;state.ack.token=w.calls[1][1];push();
+  assert.equal(w.calls.length,2);
+});
+test('legacy feeds cannot remove an unknown current row or reuse a confirmation after a revision change',()=>{
+  const w=open('widget/music-deck.html'), key=w.ctx.MusicProtocol.KEY;
+  const state={schema:2,rev:11,state:'ready',queueMode:'loaded',observedAt:Date.now(),
+    rows:[{title:'A'},{title:'B',remove:true}]};
+  const push=()=>w.listeners.push({[key]:{data:state}});
+  const actions=()=>w.nodes.items.children[1].children[2].children;
+  push();assert.equal(actions().length,0);
+  state.queueMode='up-next';state.rows[0].current=true;
+  push();actions()[0].click();
+  state.rev++;push();actions()[0].click();
+  assert.equal(w.calls.length,0);
+});
