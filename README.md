@@ -1,5 +1,7 @@
 # Music Deck for PhoneBox
 
+[![CI and release](https://github.com/LMC4910/phonebox-music-deck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LMC4910/phonebox-music-deck/actions/workflows/ci.yml)
+
 Control YouTube Music on your computer from a paired [PhoneBox](https://github.com/ersinkoc/phonebox) screen. See what’s playing, seek through the current song, or move a track to the front of the queue without switching windows. Audio stays on your computer.
 
 **[Download v1.0.0](https://github.com/LMC4910/phonebox-music-deck/releases/tag/v1.0.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

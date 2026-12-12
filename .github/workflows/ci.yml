@@ -1,0 +1,178 @@
+name: CI and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: music-deck-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  test:
+    name: Extension, widget and Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Check generated widget and demo
+        run: |
+          python build.py
+          git diff --exit-code -- widget/music-deck.html preview/music-deck-demo.html
+      - run: python -m unittest discover -s tests
+      - run: node --test tests/*.test.cjs
+      - name: Install headless Chromium
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright-core@1.65.1
+          ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+      - name: Check setup, phone layouts, queue, artwork and recovery
+        run: |
+          node tests/setup_browser.cjs
+          node tests/widget_browser.cjs
+          node tests/queue_browser.cjs
+          node tests/artwork_browser.cjs
+          node tests/recovery_browser.cjs
+
+  build:
+    name: Build six binaries and test Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Validate version and release source
+        shell: bash
+        run: |
+          version=$(jq -er .version extension/manifest.json)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::Expected tag v$version"; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Run Go tests, cross-compile and verify archives
+        run: |
+          go vet ./...
+          python bundle.py
+          python tests/release_check.py
+      - name: Check release download links
+        if: github.ref_type == 'tag'
+        run: |
+          for file in dist/"$VERSION"/*; do
+            grep -Fq "/releases/download/v$VERSION/$(basename "$file")" README.md
+          done
+      - name: Test Linux install, refresh and removal
+        run: |
+          python tests/linux_bundle.py
+          tar -xzf "dist/$VERSION/Music-Deck-$VERSION-Linux.tar.gz" -C "$RUNNER_TEMP"
+          DECK_ARCHIVE="$RUNNER_TEMP/Music Deck" go test -count=1 -run '^TestExtractedBundle$' .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-bundles
+          path: dist/${{ env.VERSION }}/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  native:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    name: Test archive on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-bundles
+          path: dist
+      - name: Test macOS install, upgrade and removal
+        if: runner.os == 'macOS'
+        run: |
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+          unzip -q dist/*-macOS.zip -d "$RUNNER_TEMP"
+          DECK_ARCHIVE="$RUNNER_TEMP/Music Deck" go test -v -count=1 .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: runner.os == 'Windows'
+        with:
+          node-version: '22'
+      - name: Test Windows bridge, restart and concurrent Resume
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          go test -count=1 .
+          mkdir -p build/bundles
+          unzip -p dist/*-Windows.zip 'Music Deck/bin/MusicDeck-amd64.exe' > build/bundles/windows-MusicDeck-amd64.exe
+          node tests/stream_worker.cjs --bundle
+
+  publish:
+    name: Publish verified GitHub release
+    needs: [test, build, native]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-bundles
+          path: dist
+      - name: Verify tag, upload draft, compare GitHub hashes and publish
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          version=${tag#v}
+          files=("Music-Deck-$version-Windows.zip" "Music-Deck-$version-macOS.zip" "Music-Deck-$version-Linux.tar.gz" SHA256SUMS.txt)
+          sha256sum --check --strict SHA256SUMS.txt
+          [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
+          gh release create "$tag" --verify-tag --draft --generate-notes \
+            --title "Music Deck for PhoneBox $tag" \
+            --notes "Extract the archive for your OS and run Install. See the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md#installation) for Chrome approval and verification. The builds have no publisher signature or macOS notarization." \
+            "${files[@]}"
+          id=$(gh release view "$tag" --json databaseId --jq .databaseId)
+          assets=$(gh api "repos/$GH_REPO/releases/$id")
+          jq -e '.draft and (.assets | length == 4)' <<< "$assets"
+          for file in "${files[@]}"; do
+            digest=$(sha256sum "$file" | cut -d ' ' -f 1)
+            jq -e --arg name "$file" --arg hash "sha256:$digest" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $hash)' <<< "$assets"
+          done
+          gh release edit "$tag" --draft=false --latest

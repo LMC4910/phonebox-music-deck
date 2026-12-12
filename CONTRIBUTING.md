@@ -63,6 +63,20 @@ The release check compares the archives with the local build, including embedded
 - On Linux, run `python3 tests/linux_bundle.py` to install, verify and remove the extracted bundle in a temporary profile.
 - For a live check, follow the [installation guide](README.md#installation). Installing changes the local PhoneBox configuration. Verify sends only a refresh. Resume can start audible playback.
 
+## Continuous integration
+
+The [CI and release workflow](https://github.com/LMC4910/phonebox-music-deck/actions/workflows/ci.yml) runs on pull requests, pushes to `main` and version tags. Use **Run workflow** to check a branch without publishing. Download `desktop-bundles` from a run for up to seven days. Check that all jobs passed before using those packages.
+
+The workflow checks generated HTML, runs the Python, Node.js and Chromium tests, and builds all three archives once. It checks both architectures and exercises the packaged Linux and macOS installers and Windows command stream with temporary profiles and simulated services. Live PhoneBox pairing, Chrome approval and playback still require manual testing.
+
+## Publishing a release
+
+1. Choose the next three-part version. Update `extension/manifest.json` and the version, download links and build instructions in `README.md`. Merge the changes into `main` and check the workflow results.
+2. From the tested commit on `main`, push a new annotated tag. For example, for version `1.0.1` run `git tag -a v1.0.1 -m "Music Deck for PhoneBox 1.0.1"` and `git push origin v1.0.1`. **Pushing that tag authorizes publication.**
+3. Check the release run and the public downloads. Only a tag push can publish. The tag must match the manifest and point to a commit on `main`. All checks must pass before the release job uploads the tested archives and checksums to a draft. It compares GitHub’s SHA-256 digests with all four local files before making the release public.
+
+If verification fails after uploading, inspect the draft and workflow logs. Resolve the cause and remove the unpublished draft before retrying the job. Leave published versions and their tags intact.
+
 ## Pull requests
 
 Explain the user-visible change and list the checks you ran. Add a regression test for bug fixes when possible. In particular, check that stale commands cannot select a different song, repeated Resume requests reuse one player, and the current marker stays on the correct queue entry.
