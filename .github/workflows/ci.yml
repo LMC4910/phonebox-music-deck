@@ -128,14 +128,19 @@ jobs:
         if: runner.os == 'Windows'
         with:
           node-version: '22'
-      - name: Test Windows bridge, restart and concurrent Resume
+      - name: Check Windows archive and Go tests
         if: runner.os == 'Windows'
         shell: bash
         run: |
           (cd dist && sha256sum -c SHA256SUMS.txt)
           go test -count=1 .
-          mkdir -p build/bundles
-          unzip -p dist/*-Windows.zip 'Music Deck/bin/MusicDeck-amd64.exe' > build/bundles/windows-MusicDeck-amd64.exe
+      - name: Test Windows bridge, restart and concurrent Resume
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive -Path 'dist/*-Windows.zip' -DestinationPath build/extracted
+          New-Item -ItemType Directory -Path build/bundles -Force
+          Copy-Item -LiteralPath 'build/extracted/Music Deck/bin/MusicDeck-amd64.exe' -Destination build/bundles/windows-MusicDeck-amd64.exe
           node tests/stream_worker.cjs --bundle
 
   publish:
