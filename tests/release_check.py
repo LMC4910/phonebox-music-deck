@@ -1,4 +1,4 @@
-"""Check existing preview downloads without rebuilding, extracting or installing them."""
+"""Check release downloads without rebuilding, extracting or installing them."""
 import hashlib
 import json
 from pathlib import Path

@@ -1,5 +1,6 @@
 """Developer-only build. Customers need no Python, Go, .NET or separate bridge."""
 import hashlib
+import gzip
 import io
 import json
 import os
@@ -73,11 +74,12 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
       'Approving the extension enables local playback sharing and control. Disable it in the extension popup at any time. '
       'Use one Chrome profile. No additional runtime or service is required.\n'
       f'Run Verify.{ext} for a refresh test. To remove, disable sharing, run Uninstall.{ext} with PhoneBox running, then remove the extension in Chrome.\n'
-      'These preview builds are unsigned. Only run a verified download. No admin or sudo needed.\n').encode()
+      'These builds have no publisher signature or macOS notarization. Check SHA256SUMS.txt before installing. No admin or sudo needed.\n').encode()
     name='Music-Deck-'+version+'-'+label
     if system=='linux':
         archive=release/(name+'.tar.gz')
-        with tarfile.open(archive,'w:gz') as tar:
+        # Keep timestamps and local paths out of the published gzip header.
+        with archive.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as gz, tarfile.open(fileobj=gz, mode='w') as tar:
             for path,data in files.items():
                 member=tarfile.TarInfo('Music Deck/'+path)
                 member.size=len(data)
@@ -98,5 +100,5 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
             for path,data in files.items():
                 assert z.read('Music Deck/'+path)==data
     hashes.append(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name)
-(release/'SHA256SUMS.txt').write_text('\n'.join(hashes)+'\n',encoding='ascii')
+(release/'SHA256SUMS.txt').write_text('\n'.join(hashes)+'\n',encoding='ascii',newline='\n')
 print('\n'.join(hashes))

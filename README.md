@@ -2,7 +2,7 @@
 
 Control YouTube Music on your computer from a paired [PhoneBox](https://github.com/ersinkoc/phonebox) screen. See what’s playing, seek through the current song, or move a track to the front of the queue without switching windows. Audio stays on your computer.
 
-**Preview 0.9.13** · [Installation](#installation) · [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+**[Download v1.0.0](https://github.com/LMC4910/phonebox-music-deck/releases/tag/v1.0.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 <p>
   <img src="docs/images/phone.png" width="300" alt="Music Deck on a phone with album artwork, playback controls and a searchable queue">
@@ -25,26 +25,33 @@ You need a running PhoneBox Agent, a paired phone with the Custom HTML widget an
 
 **Start with the desktop bundle.** It contains the Chrome extension, native bridge and PhoneBox integration. Loading the extension alone skips the bridge registration and the Music Deck page.
 
-### Build the bundle
+### Download the desktop bundle
 
-This repository ships source. To produce the installers, use Python 3.12 and Go 1.26 on a desktop computer. The build uses the standard libraries. On macOS and Linux, use `python3` if that is your Python command.
+Choose one archive for your computer. Each includes x64 and ARM64 builds and selects the appropriate one automatically. You don't need Python, Go or a separate bridge download.
+
+| Desktop | Download v1.0.0 | Run after extraction |
+| --- | --- | --- |
+| Windows | [Windows ZIP](https://github.com/LMC4910/phonebox-music-deck/releases/download/v1.0.0/Music-Deck-1.0.0-Windows.zip) | `Install.cmd` |
+| macOS | [macOS ZIP](https://github.com/LMC4910/phonebox-music-deck/releases/download/v1.0.0/Music-Deck-1.0.0-macOS.zip) | `Install.command` |
+| Linux | [Linux tar.gz](https://github.com/LMC4910/phonebox-music-deck/releases/download/v1.0.0/Music-Deck-1.0.0-Linux.tar.gz) | `./Install.sh` |
+
+**Before installing**, compare the archive's SHA-256 hash with [SHA256SUMS.txt](https://github.com/LMC4910/phonebox-music-deck/releases/download/v1.0.0/SHA256SUMS.txt). These builds lack publisher signatures and macOS notarization. Windows x64 has been tested with PhoneBox Agent 0.11.0. The Linux x64 installer has been exercised in Debian under WSL. Native Linux desktops, macOS and ARM64 hardware still need validation.
+
+<details>
+<summary>Build v1.0.0 from source</summary>
+
+Use Python 3.12 and Go 1.26. On macOS and Linux, use `python3` if that is your Python command.
 
 ```sh
-git clone https://github.com/LMC4910/phonebox-music-deck.git
+git clone --branch v1.0.0 https://github.com/LMC4910/phonebox-music-deck.git
 cd phonebox-music-deck
 python bundle.py
 python tests/release_check.py
 ```
 
-The build writes three archives and `SHA256SUMS.txt` to `dist/0.9.13/`. Each archive selects the x64 or ARM64 binary for its platform. Computers running the finished bundle need neither Python nor Go.
+The build writes the archives and checksums to `dist/1.0.0/`. See [Contributing](CONTRIBUTING.md) for test instructions.
 
-| Desktop | Extract | Run |
-| --- | --- | --- |
-| Windows | `Music-Deck-0.9.13-Windows.zip` | `Install.cmd` |
-| macOS | `Music-Deck-0.9.13-macOS.zip` | `Install.command` |
-| Linux | `Music-Deck-0.9.13-Linux.tar.gz` | `./Install.sh` |
-
-Windows x64 has been tested with PhoneBox Agent 0.11.0. The Linux x64 installer has been exercised in Debian under WSL. Native Linux desktops, macOS and ARM64 hardware still need validation. Preview builds lack publisher signatures and macOS notarization.
+</details>
 
 ### Connect your phone
 

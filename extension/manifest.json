@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PhoneBox Music Deck",
-  "version": "0.9.13",
+  "version": "1.0.0",
   "permissions": ["storage", "nativeMessaging", "scripting"],
   "host_permissions": ["https://music.youtube.com/*", "https://i.ytimg.com/*", "https://lh3.googleusercontent.com/*"],
   "background": {"service_worker": "worker.js"},
