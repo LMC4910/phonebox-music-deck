@@ -19,7 +19,7 @@ function drop() {
   if (link){const old=link;link=null;old.disconnect();}
   if(request){request.reject(Error('Bridge disconnected.'));request=null;}
 }
-function native(value) {
+function native(value,timeoutMs=6500) {
   if(request)return Promise.reject(Error('Bridge busy.'));
   if(!link){
     link=chrome.runtime.connectNative(HOST);
@@ -58,7 +58,7 @@ function native(value) {
     });
   }
   return new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>{if(request){drop();reject(Error('The local bridge did not respond.'));}},6500);
+    const timeout=setTimeout(()=>{if(request){drop();reject(Error('The local bridge did not respond.'));}},timeoutMs);
     request={resolve(v){clearTimeout(timeout);resolve(v);},reject(e){clearTimeout(timeout);reject(e);}};
     try{link.postMessage(value);}catch(e){const q=request;request=null;q.reject(e);drop();}
   });
@@ -387,14 +387,39 @@ async function configure(message) {
   if(message.enabled===true)start();
   return {};
 }
+async function checkSetup(message){
+  const config=await chrome.storage.local.get(['enabled','port']);
+  if(config.enabled!==true)return {error:'Enable PhoneBox controls and save changes before checking setup.'};
+  const port=checkedPort(config.port);
+  if(message.port!==port)return {error:'The saved port changed. Reopen Music Deck and check again.'};
+  const repair=message.type==='repairSetup';
+  if(repair&&!/^[0-9]{1,19}$/.test(message.repairVersion))return {error:'Check setup again before restoring.'};
+  // Use the worker's existing connection. A second host would take ownership
+  // of the live command socket and strand the current player.
+  for(let i=0;(tickBusy||request)&&i<40;i++)await sleep(50);
+  if(tickBusy||request||reloadPending)return {error:'Music Deck is busy. Try again in a moment.'};
+  tickBusy=true;
+  try{
+    const op=repair?'repairSetup':'checkSetup';
+    const result=await native({op,port,repairVersion:repair?message.repairVersion:undefined},repair?14000:6500);
+    if(result?.error==='invalid bridge message')return {error:'Run the latest desktop installer, then reload Music Deck.'};
+    return result;
+  }catch{
+    return {error:'Chrome could not reach the desktop bridge. Run Install, then reload Music Deck.'};
+  }finally{
+    tickBusy=false;
+    if(rescan||resume||queued)void tick();else reloadWhenIdle();
+  }
+}
 let settings=Promise.resolve();
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return false;
   if(message?.type==='reload'&&sender.url===chrome.runtime.getURL('setup.html')){
     reloadPending=true;reply({pending:true});reloadWhenIdle();return false;
   }
-  if(message?.type==='configure'&&sender.url===chrome.runtime.getURL('setup.html')){
-    const p=settings.then(()=>configure(message));settings=p.catch(()=>{});p.then(reply,e=>reply({error:e.message}));return true;
+  if(['configure','checkSetup','repairSetup'].includes(message?.type)&&sender.url===chrome.runtime.getURL('setup.html')){
+    const p=settings.then(()=>message.type==='configure'?configure(message):checkSetup(message));
+    settings=p.catch(()=>{});p.then(reply,e=>reply({error:e.message}));return true;
   }
   if(message?.type==='wake'&&sender.frameId===0&&sender.tab&&sender.url?.startsWith(MUSIC)){
     chrome.storage.local.get('enabled').then(({enabled})=>{if(enabled) start();});

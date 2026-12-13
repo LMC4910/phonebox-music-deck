@@ -3,7 +3,7 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(initial=true){
   const calls=[],writes=[],ports=[];
   let tick,removed,tabs=[{id:17}],enabled=initial===null?undefined:initial,port=8765,reloads=0;
-  let unavailable=false,offset=0;
+  let unavailable=false,offset=0,onMessage;
   const timing={};
   const chrome={storage:{
     local:{get:async()=>({enabled,port}),set:async config=>{enabled=config.enabled;port=config.port;}},session:{set:async()=>{}}
@@ -12,7 +12,8 @@ async function fixture(initial=true){
     if(m.type==='apply')calls.push(m.token);
     return {rev:33,schema:2,state:'ready',playback:'playing',...timing};
   }},runtime:{
-    onMessage:{addListener(){}},reload(){reloads++;},
+    id:'test',getURL:file=>'chrome-extension://test/'+file,
+    onMessage:{addListener(fn){onMessage=fn;}},reload(){reloads++;},
     connectNative(){
       const p={onMessage:{addListener(f){p.receive=f;}},onDisconnect:{addListener(f){p.lost=f;}},
         disconnect(){},postMessage(m){writes.push(m);}};
@@ -25,9 +26,39 @@ async function fixture(initial=true){
   await drain();
   const event={event:'command',token:ctx.MusicProtocol.pack(33,11),sent:Date.now()};
   return {writes,calls,ports,event,tick,timing,reloads:()=>reloads,send:ports[0]?.receive,extra(){tabs.push({id:22});},
+    setup(message,url=chrome.runtime.getURL('setup.html')){
+      return new Promise(resolve=>{
+        if(!onMessage({port:8765,...message},{id:'test',url},resolve))resolve(false);
+      });
+    },
     close(id){tabs=tabs.filter(t=>t.id!==id);removed(id);},disable(){enabled=false;},
     disconnect(value){unavailable=value;},advance(ms){offset+=ms;}};
 }
+test('setup checks use the active host, preserve commands and restrict repair to the popup and saved port',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  assert.equal(await f.setup({type:'repairSetup',repairVersion:'4'},'https://music.youtube.com/'),false);
+  assert.ok((await f.setup({type:'repairSetup'})).error);
+  assert.ok((await f.setup({type:'checkSetup',port:9999})).error);
+  assert.equal(f.writes.length,1);
+  const check=f.setup({type:'checkSetup'});await drain();
+  assert.equal(f.writes[1].op,'checkSetup');
+  await f.tick();
+  f.send(f.event);await drain();
+  assert.equal(f.writes.length,2);
+  f.send({missing:'page',repairVersion:'4'});
+  assert.equal((await check).missing,'page');await drain();
+  assert.deepEqual(f.calls,[f.event.token]);
+  assert.equal(f.writes[2].op,'publish');
+  f.send({ok:true});await drain();
+  const repair=f.setup({type:'repairSetup',repairVersion:'4',cmd:'untrusted'});await drain();
+  assert.deepEqual({...f.writes[3]},{op:'repairSetup',port:8765,repairVersion:'4'});
+  f.send({ok:true});assert.equal((await repair).ok,true);
+  assert.equal(f.ports.length,1);
+  const disabled=await fixture(false);
+  assert.match((await disabled.setup({type:'checkSetup'})).error,/Enable PhoneBox/);
+  assert.equal(disabled.ports.length,0);
+});
 test('a sleep gap expires a queued command and the worker accepts a fresh one after wake',async()=>{
   const f=await fixture(),gap=15*60*1000;
   f.send(f.event);

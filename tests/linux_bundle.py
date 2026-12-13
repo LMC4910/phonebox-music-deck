@@ -58,12 +58,13 @@ def receive():
     n, = struct.unpack('<I', host.stdout.read(4))
     return json.loads(host.stdout.read(n))
 
-def exchange(**msg):
+def exchange(require_ok=True, **msg):
     body = json.dumps(dict(port=port, **msg)).encode()
     host.stdin.write(struct.pack('<I', len(body)) + body)
     host.stdin.flush()
     result = receive()
-    assert result['ok'], result
+    if require_ok:
+        assert result['ok'], result
     return result
 
 with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0), MockAgent) as agent:
@@ -87,6 +88,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0),
     with subprocess.Popen([installed,native['allowed_origins'][0]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
         try:
             assert exchange(op='setup')['port'] == port
+            assert exchange(op='checkSetup')['ok'] and revision == 2
+            settings['shortcuts'] = []
+            revision += 1
+            check = exchange(op='checkSetup', require_ok=False)
+            assert check['missing'] == 'shortcut' and revision == 3
+            assert exchange(op='repairSetup', repairVersion=check['repairVersion'])['ok']
+            assert revision == 4 and settings['shortcuts'][0]['cmd'] == str(installed)
             state = dict(schema=2, state='ready', rev=123, observedAt=int(time.time()*1000), cap=dict(refresh=True))
             assert exchange(op='exchange', stream=True, active=True, state=state)['stream']
             with subprocess.Popen(command('Verify'), env=env) as verify:

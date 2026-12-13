@@ -2,6 +2,16 @@
 
 Start with the [installation steps](../README.md#installation). The instructions here apply to the desktop bundle. The HTML demo uses simulated tracks.
 
+## Check and repair setup
+
+Open the Music Deck extension in the Chrome profile you use for YouTube Music. Enable **PhoneBox controls**, save any changes and select **Check setup**. The extension asks the installed bridge to read the Music Deck page and command shortcut from PhoneBox on the saved port. The check leaves your settings and playback alone. You can run it while the player is closed.
+
+If either item is missing, close PhoneBox Settings and select the **Restore** button. Its label lists what will be added. Music Deck checks the settings version again before saving and reads back the result. If someone edited PhoneBox in the meantime, check setup again. If the page is disabled, edited or has a conflicting ID, review it in PhoneBox instead.
+
+<img src="images/setup-restore.png" width="320" alt="Music Deck offering to restore the missing PhoneBox page and shortcut">
+
+If Chrome cannot reach the bridge, run **Install** from the desktop bundle and select **Reload Music Deck**. If PhoneBox is unreachable, start the Agent and check the port. To test a command all the way back to an open player, run **Verify** from the bundle. It sends a refresh without changing playback.
+
 ## Resume from your phone
 
 Tap **Resume music** once. Music Deck checks for a player that is already open or loading. The desktop launcher and extension share one pending launch, so a second tap can wait for the same window. If Chrome never supplies a player, the launch reservation expires after 45 seconds. The original playback request still expires after 15 seconds.
