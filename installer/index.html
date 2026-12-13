@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set up Music Deck for PhoneBox</title>
+<link rel="stylesheet" href="/setup.css">
+<script defer src="/setup.js"></script>
+</head>
+<body>
+<main>
+<header><svg viewBox="0 0 32 32" width="34" aria-hidden="true"><path d="M6 14v4m5-9v14m5-18v22m5-16v10m5-7v4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+Music Deck <span id="version"></span><button id="close" class="quiet">Cancel</button></header>
+<ol aria-label="Setup progress"><li aria-current="step">Desktop</li><li>Chrome</li><li>Connection</li></ol>
+<section id="desktop">
+<h1 tabindex="-1">Set up Music Deck</h1>
+<p id="intro">Connect YouTube Music on your computer to your PhoneBox screen.</p>
+<dl>
+<div><dt>Computer</dt><dd id="system">Checking…</dd></div>
+<div><dt>Google Chrome</dt><dd id="chrome">Checking…</dd></div>
+<div><dt>YouTube Music <small>Optional app</small></dt><dd id="music">Checking…</dd></div>
+<div><dt>PhoneBox Agent</dt><dd id="agent">Checking…</dd></div>
+</dl>
+<form id="ports"><label for="port">PhoneBox port</label><input id="port" type="number" min="1024" max="65535" required><button class="quiet">Check again</button></form>
+<p>Close PhoneBox Settings first. Setup registers the desktop bridge and adds the Music Deck page and shortcut. Your existing Music page stays in place.</p>
+<button id="install" disabled>Install Music Deck</button>
+</section>
+<section id="chromeStep" hidden>
+<h1 tabindex="-1">Connect Chrome</h1>
+<p id="profile"></p>
+<div id="unpacked">
+<p>Open <code>chrome://extensions</code> and enable <strong>Developer mode</strong>. Choose <strong>Load unpacked</strong> and select this folder.</p>
+<code id="folder"></code>
+<div class="actions"><button id="copy" class="quiet">Copy path</button><button id="reveal" class="quiet">Show folder</button></div>
+<p>Already installed? Select <strong>Reload Music Deck</strong> in the extension if it hasn't reconnected.</p>
+</div>
+<a id="store" target="_blank" rel="noopener noreferrer" hidden>Open Chrome Web Store ↗</a>
+<p>Approval enables playback sharing with PhoneBox. You can turn it off in the Music Deck popup.</p>
+<button id="continue">Continue to connection test</button>
+</section>
+<section id="connection" hidden>
+<h1 tabindex="-1">Test your connection</h1>
+<p id="verifyHelp"></p>
+<p>The test asks PhoneBox to refresh the player. It won't change playback.</p>
+<div class="actions"><button id="back" class="quiet">Back</button><button id="verify">Test connection</button></div>
+</section>
+<section id="complete" hidden>
+<h1 tabindex="-1">You're connected</h1>
+<p>Open <strong>Music Deck</strong> on your paired phone. Audio stays on your computer.</p>
+<button id="finish">Finish</button>
+</section>
+<p id="status" role="status"></p>
+</main></body></html>

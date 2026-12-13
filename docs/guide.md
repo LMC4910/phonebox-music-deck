@@ -2,6 +2,21 @@
 
 Start with the [installation steps](../README.md#installation). The instructions here apply to the desktop bundle. The HTML demo uses simulated tracks.
 
+## Guided setup in v1.1.0
+
+1. Start PhoneBox Agent and close PhoneBox Settings. Extract the complete archive. Run **Install.cmd** on Windows, **Install.command** on macOS or **Install.sh** on Linux. A setup page opens in your default browser.
+2. Check the detected computer, Chrome and optional YouTube Music app. If PhoneBox isn't connected, enter the port from PhoneBox and choose **Check again**. Select **Install Music Deck** or **Update Music Deck**. This adds or updates the desktop bridge, page and shortcut.
+3. Use the Chrome profile where you listen to music. Follow the approval method shown in setup. For a store-enabled build, open the store link in Google Chrome and approve the extension. For the bundled copy, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose the folder shown. An upgrade keeps your existing approval method. Avoid installing a second copy.
+4. Open one YouTube Music player and choose a song. Select **Test connection** to send a refresh through PhoneBox. Finish setup and open Music Deck on your phone.
+
+![Music Deck desktop installer with an example custom port](images/installer.png)
+
+**Finish later** closes setup without undoing an installation. The local setup page expires after 15 minutes. You can run Install again. For unattended setup, pass `--quiet` and optionally `--port 9876` to the installer. This skips the graphical steps. Chrome approval is still required.
+
+### Updates
+
+Open the Music Deck extension. It checks the latest stable GitHub release at most once a day when opened. Select the version number to turn off checks or visit the download page. If an update is available, run the new desktop installer in the same desktop account. Existing settings and the chosen Chrome profile are preserved. No software is installed automatically.
+
 ## Check and repair setup
 
 Open the Music Deck extension in the Chrome profile you use for YouTube Music. Enable **PhoneBox controls**, save any changes and select **Check setup**. The extension asks the installed bridge to read the Music Deck page and command shortcut from PhoneBox on the saved port. The check leaves your settings and playback alone. You can run it while the player is closed.
@@ -66,4 +81,6 @@ Use one Chrome profile. Music Deck can select among multiple YouTube Music tabs 
 
 For missing covers, the extension reads the thumbnail or video ID of the matching YouTube Music queue item or the currently playing video ID from the player. It can use that ID to request the public cover from i.ytimg.com. It checks the song title and artist against the row before using the result. The popup shows how many queue items have an image source and how many covers are ready. The worker caches up to 64 resized covers in memory for five minutes. It sends compressed WebP images to PhoneBox and omits image URLs. Queue images are limited to 24,000 encoded characters per update and dropped if the snapshot would exceed the [agent push limit](https://github.com/ersinkoc/phonebox/blob/main/agent/PhoneBox.Agent/PushStore.cs). Disabling sharing clears the cache.
 
-The installer reads redacted local settings into memory, checks managed IDs, and uses the agent's version header to avoid overwriting concurrent edits. It preserves existing Music pages. Software running under the same desktop user is trusted. The phone requires PhoneBox's Custom HTML widget with a modern WebView and numeric shortcut support.
+The installer reads redacted local settings into memory, checks managed IDs, and uses the agent's version header to avoid overwriting concurrent edits. It preserves existing Music pages. During interactive setup only, it opens a temporary web page on 127.0.0.1. Keep the private setup link on this computer. Software running under the same desktop user is trusted. The phone requires PhoneBox's Custom HTML widget with a modern WebView and numeric shortcut support.
+
+See the [privacy notice](privacy.md) for desktop update requests, artwork and local storage.

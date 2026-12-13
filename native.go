@@ -442,7 +442,7 @@ func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
 			return e
 		}
 		var m message
-		result := object{"ok": true, "stream": true}
+		result := object{"ok": true, "stream": true, "desktopVersion": desktopVersion}
 		if json.Unmarshal(raw, &m) != nil {
 			result = object{"ok": false, "error": "Invalid message."}
 		} else if m.Op == "checkSetup" || m.Op == "repairSetup" {

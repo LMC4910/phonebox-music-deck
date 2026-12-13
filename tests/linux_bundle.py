@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -77,8 +78,36 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0),
     base = Path(tmp) / 'Music Deck'
     def command(name):
         return [base / f'{name}.sh', '--quiet', '--port', str(port)]
-    for _ in range(2):
-        subprocess.run(command('Install'), env=env, check=True, timeout=12, capture_output=True)
+    # Capture the loopback setup URL in place of opening the user's browser.
+    opener = Path(tmp) / 'xdg-open'
+    opener.write_text('#!/bin/sh\nprintf %s "$1" > "$HOME/setup-url"\n')
+    opener.chmod(0o700)
+    url_file = Path(tmp) / 'setup-url'
+    browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with subprocess.Popen([base/'Install.sh', '--port', str(port)],
+                          env=dict(env, PATH=tmp+os.pathsep+env['PATH'])) as setup:
+        try:
+            for _ in range(100):
+                if url_file.exists() and url_file.stat().st_size:
+                    break
+                time.sleep(0.05)
+            origin, key = url_file.read_text().split('/#')
+            assert origin.startswith('http://127.0.0.1:') and len(key)==64
+            with browser.open(origin, timeout=5) as page:
+                assert b'Set up Music Deck' in page.read()
+            def step(action):
+                req = urllib.request.Request(origin+'/setup', json.dumps(dict(action=action,port=port)).encode(),
+                                             {'Origin':origin,'X-Music-Deck':key,'Content-Type':'application/json'})
+                with browser.open(req, timeout=10) as reply:
+                    return json.load(reply)
+            assert step('inspect')['os']=='Linux' and revision==1
+            assert Path(step('install')['folder']).is_dir()
+            assert step('install')['port']==port and revision==2
+            assert step('finish')=={} and setup.wait(5)==0
+        finally:
+            if setup.poll() is None:
+                setup.terminate()
+    subprocess.run(command('Install'), env=env, check=True, timeout=12, capture_output=True)
     assert revision == 2 and len(settings['pages']) == 2
     manifest = config / 'google-chrome/NativeMessagingHosts/com.phoneboxcommunity.musicdeck.json'
     native = json.loads(manifest.read_text())

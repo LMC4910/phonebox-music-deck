@@ -10,19 +10,44 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"unicode/utf16"
 )
 
-//go:embed extension/*.js extension/setup.html extension/manifest.json
+//go:embed extension/*.js extension/*.png extension/setup.html extension/manifest.json
 var assets embed.FS
 
 //go:embed widget/music-deck.html
 var widget string
 
+var desktopVersion = func() string {
+	var manifest struct{ Version string }
+	data, _ := assets.ReadFile("extension/manifest.json")
+	if json.Unmarshal(data, &manifest) != nil || manifest.Version == "" {
+		panic("invalid embedded manifest")
+	}
+	return manifest.Version
+}()
+
 const hostName = "com.phoneboxcommunity.musicdeck"
 const record = "installation.json"
+
+// Only set at build time, after the store assigns this project an ID.
+// Keep a single authorized origin per install, including legacy upgrades.
+var storeID string
+
+func storeOrigin() string {
+	if regexp.MustCompile("^[a-p]{32}$").MatchString(storeID) {
+		return "chrome-extension://" + storeID + "/"
+	}
+	return ""
+}
+
+func knownOrigin(origin, folder string) bool {
+	return origin != "" && (origin == originFor(folder, runtime.GOOS == "windows") || origin == storeOrigin())
+}
 
 type installation struct {
 	Origin, Folder, Executable string
@@ -150,7 +175,7 @@ func checkOwner(path, folder string) error {
 	if e != nil {
 		return e
 	}
-	if json.Unmarshal(data, &m) != nil || m.Name != hostName || len(m.Origins) != 1 || m.Origins[0] != originFor(folder, runtime.GOOS == "windows") ||
+	if json.Unmarshal(data, &m) != nil || m.Name != hostName || len(m.Origins) != 1 || !knownOrigin(m.Origins[0], folder) ||
 		json.Unmarshal(config, &ext) != nil || ext["name"] != "PhoneBox Music Deck" || ext["key"] != nil {
 		return errors.New("another extension owns this registration. No files changed")
 	}
@@ -183,7 +208,7 @@ func install(a agent, p paths, reg registration, self string, remove bool) (cfg 
 		} else if _, e := os.Lstat(filepath.Join(cfg.Folder, "manifest.json")); e == nil {
 			return cfg, errors.New("an existing extension folder needs manual review")
 		}
-	} else if (registered != "" && registered != p.manifest) || cfg.Origin != originFor(cfg.Folder, runtime.GOOS == "windows") || filepath.Dir(cfg.Executable) != p.root {
+	} else if (registered != "" && registered != p.manifest) || !knownOrigin(cfg.Origin, cfg.Folder) || filepath.Dir(cfg.Executable) != p.root {
 		return cfg, errors.New("Music Deck registration changed. Check the installed copy")
 	}
 	if remove && fresh {
@@ -211,7 +236,12 @@ func install(a agent, p paths, reg registration, self string, remove bool) (cfg 
 		name += ".exe"
 	}
 	cfg.Executable = filepath.Join(p.root, name)
-	cfg.Origin = originFor(cfg.Folder, runtime.GOOS == "windows")
+	if fresh {
+		cfg.Origin = originFor(cfg.Folder, runtime.GOOS == "windows")
+		if registered == "" && storeOrigin() != "" {
+			cfg.Origin = storeOrigin()
+		}
+	}
 	cfg.Port = a.port
 	if err = merge(current, cfg.Executable, old, remove); err != nil {
 		return cfg, err

@@ -23,7 +23,7 @@ const {version}=require('../extension/manifest.json');
           return {};
         }},
         storage:{
-          local:{get:async()=>({enabled:true,port:8765,launch:false})},
+          local:{get:async()=>({enabled:true,port:8765,launch:false,autoUpdates:false}),set:async()=>{}},
           session:{get:async()=>({bridgeStatus:'Connected to PhoneBox · Live commands · 30 of 30 covers found, 30 prepared'})},
           onChanged:{addListener(fn){window.storageChange=fn;}}
         }
@@ -31,6 +31,12 @@ const {version}=require('../extension/manifest.json');
     },version);
     await page.goto(pathToFileURL(path.resolve('extension/setup.html')).href);
     assert.equal(await page.textContent('#version'),'v'+version);
+    await page.route('https://api.github.com/**',r=>r.fulfill({json:{tag_name:'v9.1.0'},headers:{'Access-Control-Allow-Origin':'*'}}));
+    await page.click('#version');
+    await page.click('#autoUpdates');
+    await page.getByText('Update to v9.1.0').waitFor({timeout:3000});
+    await page.click('#autoUpdates');
+    await page.click('#version');
     for(const width of [360,320,800]){
       await page.setViewportSize({width,height:600});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&

@@ -13,6 +13,12 @@ header,.toggle,footer{display:flex;align-items:center;gap:12px}
 .mark{width:25px;color:var(--accent)}
 h1{font-size:20px;letter-spacing:-.045em;line-height:1.2;margin:0}
 #version{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#version:hover{color:var(--ink)}
+#version{cursor:pointer;background:none;padding:0 4px;min-height:28px;text-decoration:underline;text-underline-offset:3px}
+#version.available,#updates a{color:var(--live)}
+#updates{padding:12px 0 4px}
+#updates p{margin:0 0 8px}
+#updates label{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .health{margin:10px 0 14px;display:flex;align-items:center;gap:10px;justify-content:space-between}
 #status{font-size:13px;color:var(--dim);margin:0;overflow-wrap:anywhere;display:flex;align-items:baseline;gap:8px}
 #status:before{content:"";flex:none;width:7px;height:7px;background:var(--muted);border-radius:50%;align-self:flex-start;margin-top:6px}
@@ -58,7 +64,12 @@ button:disabled{opacity:.6;cursor:wait}
 @media(max-width:334px){main{padding:14px}button{padding:0 10px}footer{gap:4px}}
 </style></head>
 <body><main>
-<header><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h1>Music Deck</h1><span id="version"></span></header>
+<header><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h1>Music Deck</h1><button id="version" aria-expanded="false" aria-controls="updates" title="Desktop updates"></button></header>
+<section id="updates" hidden>
+<p id="updateStatus" role="status"></p>
+<p><a id="release" href="https://github.com/LMC4910/phonebox-music-deck/releases/latest" target="_blank" rel="noreferrer">View desktop downloads ↗</a></p>
+<label>Check GitHub daily on open<input type="checkbox" role="switch" id="autoUpdates"></label>
+</section>
 <div class="health">
 <p id="status" role="status">Checking the desktop connection…</p>
 <button type="button" id="check">Check setup</button>
@@ -84,4 +95,5 @@ button:disabled{opacity:.6;cursor:wait}
 <button id="save" aria-live="polite">Save changes</button></footer>
 </form></main>
 <script src="setup.js"></script>
+<script src="updates.js"></script>
 </body></html>

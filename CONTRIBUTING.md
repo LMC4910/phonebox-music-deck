@@ -42,6 +42,7 @@ The browser scripts use Playwright Core with Chromium. Install the optional tool
 npm install --no-save --package-lock=false playwright-core
 npx playwright-core install chromium
 node tests/setup_browser.cjs
+node tests/installer_browser.cjs
 node tests/widget_browser.cjs
 node tests/queue_browser.cjs
 node tests/artwork_browser.cjs
@@ -70,6 +71,8 @@ The [CI and release workflow](https://github.com/LMC4910/phonebox-music-deck/act
 The workflow checks generated HTML, runs the Python, Node.js and Chromium tests, and builds all three archives once. It checks both architectures and exercises the packaged Linux and macOS installers and Windows command stream with temporary profiles and simulated services. Live PhoneBox pairing, Chrome approval and playback still require manual testing.
 
 ## Publishing a release
+
+For v1.1.0 and later, follow the [publisher checklist](release/README.md) before tagging. Pull requests produce unsigned test builds and a separate Chrome Web Store upload. Release tags require the published store ID and signing credentials.
 
 1. Choose the next three-part version. Update `extension/manifest.json` and the version, download links and build instructions in `README.md`. Merge the changes into `main` and check the workflow results.
 2. From the tested commit on `main`, push a new annotated tag. For example, for version `1.0.1` run `git tag -a v1.0.1 -m "Music Deck for PhoneBox 1.0.1"` and `git push origin v1.0.1`. **Pushing that tag authorizes publication.**

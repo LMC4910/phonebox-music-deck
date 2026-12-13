@@ -27,6 +27,8 @@ You need a running PhoneBox Agent, a paired phone with the Custom HTML widget an
 
 **Start with the desktop bundle.** It contains the Chrome extension, native bridge and PhoneBox integration. Loading the extension alone skips the bridge registration and the Music Deck page.
 
+**Testing v1.1.0?** The [guided installer](docs/guide.md#guided-setup-in-v110) checks your computer and PhoneBox, walks you through Chrome approval and tests the connection. The public downloads below are still v1.0.0. Development builds are unsigned.
+
 ### Download the desktop bundle
 
 Choose one archive for your computer. Each includes x64 and ARM64 builds and selects the appropriate one automatically. You don't need Python, Go or a separate bridge download.

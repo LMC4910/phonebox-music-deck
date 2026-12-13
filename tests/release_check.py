@@ -52,6 +52,17 @@ def check_image(system, arch, image):
 def main():
     if not __debug__:
         raise RuntimeError('Run without Python optimization to enable checks')
+    with zipfile.ZipFile(root / f'build/webstore/Music-Deck-{version}-Chrome.zip') as upload:
+        files = set(upload.namelist())
+        config = json.loads(upload.read('manifest.json'))
+        assert config['version'] == version and config['manifest_version'] == 3
+        expected = {'manifest.json', 'setup.html', *config['icons'].values(),
+                    *(p.name for p in (root / 'extension').glob('*.js'))}
+        assert files == expected and len(files) == len(upload.namelist())
+        for name in expected:
+            assert upload.read(name) == (root / 'extension' / name).read_bytes()
+        for size, icon in config['icons'].items():
+            assert struct.unpack_from('>II', upload.read(icon), 16) == (int(size), int(size))
     lines = (release / 'SHA256SUMS.txt').read_text().splitlines()
     hashes = {name: digest for digest, name in (line.split('  ') for line in lines)}
     assert len(lines) == len(hashes) == 3
@@ -76,7 +87,8 @@ def main():
             image = files['Music Deck/bin/' + name]
             assert image == (root / 'build/bundles' / (system + '-' + name)).read_bytes(), name
             # A cached binary with a newer archive name must not pass release checks.
-            for asset in [*sorted((root / 'extension').glob('*.js')), root / 'extension/manifest.json',
+            for asset in [*sorted((root / 'extension').glob('*.js')), *sorted((root / 'extension').glob('*.png')),
+                          *sorted((root / 'installer').glob('*')), root / 'extension/manifest.json',
                           root / 'extension/setup.html', root / 'widget/music-deck.html']:
                 data = asset.read_bytes()
                 assert data and data in image, f'{name} has missing or stale {asset.name}'

@@ -4,6 +4,7 @@ const MUSIC='https://music.youtube.com/';
 let link=null, request=null,tickBusy=false,timer=null,lastSent=0,lastCore='',lastStatus='';
 let queued=null, source=null, resume=null, starting=false, lastWake=0, controllerAck=null;
 let reloadPending=false, rescan=false, tabGeneration=0;
+let desktopVersion='';
 let musicTabs=new Set();
 let missingSince=null;
 let lastClock=null;
@@ -66,7 +67,7 @@ function native(value,timeoutMs=6500) {
 function checkedPort(port){return Number.isInteger(port)&&port>=1024&&port<=65535?port:8765;}
 async function report(text){
   if(lastStatus===text)return;lastStatus=text;
-  await chrome.storage.session.set({bridgeStatus:text});
+  await chrome.storage.session.set({bridgeStatus:text,desktopVersion});
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function tabsNow(){
@@ -350,6 +351,10 @@ async function tick(){
     }
     const res=await native({op:'exchange',port,stream:true,active:valid,wake,profile:config.profile||'',state:shouldPost?rendered:null});
     if(!res?.ok)throw Error(res?.error || 'The bridge returned an error.');
+    if((res.desktopVersion||'')!==desktopVersion){
+      desktopVersion=res.desktopVersion||'';
+      lastStatus='';
+    }
     if(shouldPost){
       lastCore=core;lastSent=Date.now();
       lastClock=moving?{position:sample.position,at:sample.observedAt,rate:sample.playback==='playing'?sample.playbackRate||1:0}:null;
