@@ -9,12 +9,93 @@ let musicTabs=new Set();
 let missingSince=null;
 let lastClock=null;
 let launchUntil=0;
+// The bridge may be the part that failed. Keep a short independent history
+// across extension reloads, without player data or raw exception messages.
+let logWrites=Promise.resolve(),lastFailure='',lastFailureAt=0,activeTrace=null,mediaSequence=0;
+function trace(event,reason,token,context=activeTrace){
+  if(!chrome.storage.local.set)return;
+  const now=Date.now();
+  if(reason&&!token&&!context){
+    if(lastFailure===reason&&now-lastFailureAt<30000)return;
+    lastFailure=reason;lastFailureAt=now;
+  }
+  const entry={time:new Date(now).toISOString(),version:chrome.runtime.getManifest?.().version,event:'chrome.'+event};
+  if(reason)entry.reason=reason;
+  const cmd=MusicProtocol.unpack(context?.token??token);
+  if(cmd){
+    entry.command=Object.keys(MusicProtocol.OP).find(name=>MusicProtocol.OP[name]===cmd.op)?.toLowerCase();
+    if(cmd.op===MusicProtocol.OP.PLAYBACK)entry.command=cmd.arg?'play':'pause';
+    entry.revision=cmd.rev;
+  }
+  if(context){
+    entry.traceId=context.id;
+    entry.elapsedMs=Math.max(0,now-context.sent);
+    if(context.attempt)entry.attempt=context.attempt;
+    if(context.step)entry.step=context.step;
+    if(['discard','resume.end','result'].includes(event))context.finished=true;
+  }
+  logWrites=logWrites.then(async()=>{
+    const {deckLog}=await chrome.storage.local.get('deckLog');
+    const next=Array.isArray(deckLog)?deckLog.slice(-299):[];
+    next.push(entry);
+    await chrome.storage.local.set({deckLog:next});
+  }).catch(()=>{}); // Logging must never prevent a player command.
+}
+function commandTrace({token,sent}){
+  return {token,sent,id:MusicProtocol.unpack(token)?.rev+'-'+sent,attempt:0,step:'receive'};
+}
+function discard(event,reason){
+  if(event)trace('discard',reason,event.token,commandTrace(event));
+}
+// tick serializes command execution. Capture the original request even when
+// Resume creates new internal play commands against a different revision.
+async function execute(event,run){
+  const context=commandTrace(event);
+  activeTrace=context;
+  trace('request',null,event.token);
+  try{await run();}
+  catch(error){
+    trace('result',failureCode(error?.message),event.token);
+    throw error;
+  }finally{
+    if(!context.finished)trace('result','cancelled',event.token);
+    activeTrace=null;
+  }
+}
+function failureCode(message){
+  const text=String(message||'');
+  if(/native messaging host not found|host.*not registered/i.test(text))return 'bridge_missing';
+  if(/start PhoneBox|unreachable/i.test(text))return 'agent_unreachable';
+  if(/bridge did not respond/i.test(text))return 'bridge_timeout';
+  if(/unable to start YouTube Music|Chrome installation/i.test(text))return 'launch_failed';
+  if(/not started yet|playback did not start/i.test(text))return 'playback_not_started';
+  if(/cannot be selected|cannot be removed|cannot be reordered/i.test(text))return 'queue_action_unavailable';
+  if(/identical player IDs/i.test(text))return 'duplicate_tracks';
+  if(/did not accept remote drag/i.test(text))return 'reorder_failed';
+  if(/disconnect|native host|bridge/i.test(text))return 'bridge_disconnected';
+  if(/sign in/i.test(text))return 'signed_out';
+  if(/interrupted|aborterror/i.test(text))return 'play_interrupted';
+  if(/not supported|notsupported|no supported source/i.test(text))return 'unsupported_media';
+  if(/user didn.t interact|user gesture|not allowed/i.test(text))return 'autoplay_blocked';
+  if(/no track change/i.test(text))return 'track_unchanged';
+  if(/waiting for the player/i.test(text))return 'player_loading';
+  if(/control unavailable/i.test(text))return 'control_missing';
+  if(/controlled on the computer/i.test(text))return 'desktop_interaction';
+  if(/choose which player/i.test(text))return 'multiple_players';
+  if(/player changed|queue changed|refresh and try/i.test(text))return 'stale_command';
+  if(/could not resume|notallowed/i.test(text))return 'autoplay_blocked';
+  if(/not start|not confirm|timeout/i.test(text))return 'unconfirmed';
+  if(/resumable|start a track/i.test(text))return 'no_track';
+  if(/queue|menu/i.test(text))return 'queue_unavailable';
+  if(/unavailable|closed/i.test(text))return 'player_unavailable';
+  return 'failed';
+}
 function reloadWhenIdle(){
   if(!reloadPending||tickBusy||request||starting||queued||resume)return;
   reloadPending=false;
   chrome.runtime.reload();
 }
-function forgetSource(){queued=null;source=null;resume=null;lastSent=0;controllerAck=null;missingSince=null;}
+function forgetSource(){discard(queued,'source_lost');discard(resume,'source_lost');queued=null;source=null;resume=null;lastSent=0;controllerAck=null;missingSince=null;}
 function drop() {
   forgetSource();
   if (link){const old=link;link=null;old.disconnect();}
@@ -40,14 +121,14 @@ function native(value,timeoutMs=6500) {
           if(!starting&&!resume&&result.token!==lastWake&&Number.isSafeInteger(result.sent)){
             resume=result;
             void tick();
-          }
+          }else discard(result,'duplicate');
           return;
         }
         if(result.event==='command' && source && MusicProtocol.unpack(result.token) &&
            Number.isSafeInteger(result.sent) && !queued){
           queued={...result,source};
           void tick();
-        }
+        }else if(result.event==='command'&&MusicProtocol.unpack(result.token))discard(result,queued?'busy':'no_player');
         return;
       }
       if(request){const q=request;request=null;q.resolve(result);}
@@ -55,11 +136,12 @@ function native(value,timeoutMs=6500) {
     active.onDisconnect.addListener(()=>{
       const error=chrome.runtime.lastError?.message || 'Local bridge disconnected.';
       if(link!==active)return;link=null;forgetSource();
+      trace('disconnect',failureCode(error));
       if(request){const q=request;request=null;q.reject(Error(error));}
     });
   }
   return new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>{if(request){drop();reject(Error('The local bridge did not respond.'));}},timeoutMs);
+    const timeout=setTimeout(()=>{if(request){trace('bridge','timeout');drop();reject(Error('The local bridge did not respond.'));}},timeoutMs);
     request={resolve(v){clearTimeout(timeout);resolve(v);},reject(e){clearTimeout(timeout);reject(e);}};
     try{link.postMessage(value);}catch(e){const q=request;request=null;q.reject(e);drop();}
   });
@@ -120,12 +202,22 @@ async function publish(sample,port,tabId){
   if(op===MusicProtocol.OP.PLAYER||op===MusicProtocol.OP.RESUME)
     controllerAck={ack:sample.ack,until:Date.now()+17000};
   MusicArtwork.fillMissing(tabId,sample);
-  const reply=await native({op:'publish',port,state:MusicArtwork.project(sample)});
+  if(activeTrace)activeTrace.step='publish';
+  const reply=await native({op:'publish',port,state:MusicArtwork.project(sample),commandSent:activeTrace?.sent,commandToken:activeTrace?.token});
   if(!reply?.ok)throw Error(reply?.error||'Could not return command result.');
+  if(activeTrace&&sample.ack?.token===activeTrace.token)
+    trace('result',sample.ack.status==='ok'?null:failureCode(sample.ack.detail),activeTrace.token);
   lastSent=0;
 }
 async function applyTo(tabId,token,resume=false){
+  const context=activeTrace;
+  if(context){
+    context.step='player';
+    context.attempt++;
+    trace('attempt',null,token,context);
+  }
   const result=await chrome.tabs.sendMessage(tabId,{type:'apply',token,resume},{frameId:0}).catch(()=>null);
+  if(!context?.finished)trace('apply',result?.ack?.token!==token?'no_reply':result.ack.status==='ok'?null:failureCode(result.ack.detail),token,context);
   if(result?.ack?.status==='ok')MusicPlayers.remember(tabId);
   return result;
 }
@@ -134,26 +226,29 @@ async function dispatch(token,target,sent=Date.now()){
   if(!cmd||!target)return;
   controllerAck=null;
   const live=await tabsNow();
-  if(tabKey(live)!==target.key)return;
+  if(tabKey(live)!==target.key)return trace('discard','players_changed',token);
   const current=live.length>1?await discover(live):null;
   const config=await chrome.storage.local.get(['enabled','port']);
   const age=Date.now()-sent;
-  if(config.enabled!==true||checkedPort(config.port)!==target.port||age< -50||age>=7000||!link)return;
+  if(config.enabled!==true||checkedPort(config.port)!==target.port||age< -50||age>=7000||!link)
+    return trace('discard',age< -50||age>=7000?'expired':'connection_changed',token);
   if(cmd.op===MusicProtocol.OP.PLAYER){
-    if(!current?.choices||cmd.rev!==current.sample.rev)return;
+    if(!current?.choices||cmd.rev!==current.sample.rev)return trace('discard','stale_player',token);
     const player=MusicPlayers.select(current,cmd.arg);
     if(player)await publish({...player.sample,ack:{token,status:'ok'}},target.port,player.id);
     return;
   }
-  if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId))return;
+  if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId))return trace('discard','ambiguous_player',token);
   const updated=await applyTo(target.tabId,token);
   if(updated?.schema===2&&source===target)await publish(updated,target.port,target.tabId);
+  else trace('discard',updated?'source_changed':'no_reply',token);
 }
 
 async function resumePlayer(event){
   const {token,sent,cold}=event;
   const deadline=sent+15000;
-  if(token===lastWake||Date.now()>=deadline||sent>Date.now()+50)return;
+  if(token===lastWake||Date.now()>=deadline||sent>Date.now()+50)return trace('discard',token===lastWake?'duplicate':'expired',token);
+  trace(cold?'resume.cold':'resume.start',null,token);
   starting=true;lastWake=token;controllerAck=null;
   const original=link;
   let port=8765;
@@ -201,6 +296,8 @@ async function resumePlayer(event){
   }
   async function finish(detail,sample=last?.sample){
     if(!await allowed())return;
+    activeTrace.step='confirm';
+    trace('resume.end',detail?failureCode(detail):null,token);
     await publish({...(sample||{schema:2,state:'offline',rows:[]}),observedAt:Date.now(),canWake:true,
       ack:{token,status:detail?'error':'ok',detail:detail||'Playing'}},port,last?.id);
   }
@@ -217,7 +314,9 @@ async function resumePlayer(event){
       tabs=await tabsNow();
       if(!tabs.length&&await allowed()&&!await openingMusic()){
         launchUntil=Date.now()+45000;
-        const result=await native({op:'launch',port});
+        activeTrace.step='launch';
+        trace('launch',null,token);
+        const result=await native({op:'launch',port,commandSent:sent,commandToken:token});
         if(result?.ok===false){
           launchUntil=0;
           return await finish(result.error||'Unable to start YouTube Music.');
@@ -280,6 +379,7 @@ async function resumePlayer(event){
         attempted=last.id;attemptKey=pausedKey;attempts++;retryAt=0;
         // Content timers may be throttled while the window is hidden.
         const result=await Promise.race([applyTo(last.id,play,!tryVideo),sleep(3000)]);
+        if(result===undefined)trace('timeout','player_timeout',token);
         if(attempts===1&&result?.ack?.status==='ok'&&result.playback==='paused'){
           // If the app control had no effect, allow one non-toggling play()
           // on the same still-paused track after the player has settled.
@@ -299,6 +399,7 @@ async function resumePlayer(event){
       last?.sample?.track?.title?'Playback did not start. Open YouTube Music and check the player.':
       last?.sample?'No resumable track. Choose a song in YouTube Music.':'Player unavailable. Check Chrome and your Music Deck profile.');
   }catch(error){
+    trace('resume.error',failureCode(error?.message),token);
     if(link===original)await finish('Unable to start YouTube Music. Check Chrome on your computer.');
   }finally{
     try{await putBack();}finally{starting=false;lastSent=0;}
@@ -310,11 +411,12 @@ async function tick(){
   try {
     if(resume){
       const event=resume;resume=null;
-      await resumePlayer(event);
+      await execute(event,()=>resumePlayer(event));
     }
     if(queued){
       const event=queued;queued=null;
-      if(event.source===source)await dispatch(event.token,source,event.sent);
+      if(event.source===source)await execute(event,()=>dispatch(event.token,source,event.sent));
+      else discard(event,'source_changed');
       return;
     }
     const config=await chrome.storage.local.get(['enabled','port','launch','profile']);
@@ -347,10 +449,11 @@ async function tick(){
     const shouldPost=Date.now()-lastSent>=(moving?2000:12000) || core!==lastCore || !!jumped;
     if(!valid || source?.tabId!==tab?.id || source?.port!==port || source?.key!==key){
       source=valid?{tabId:tab.id,port,key}:null;
-      queued=null;
+      discard(queued,'source_changed');queued=null;
     }
     const res=await native({op:'exchange',port,stream:true,active:valid,wake,profile:config.profile||'',state:shouldPost?rendered:null});
     if(!res?.ok)throw Error(res?.error || 'The bridge returned an error.');
+    if(lastFailure){trace('reconnected');lastFailure='';}
     if((res.desktopVersion||'')!==desktopVersion){
       desktopVersion=res.desktopVersion||'';
       lastStatus='';
@@ -361,7 +464,10 @@ async function tick(){
     }
     if(wake&&MusicProtocol.unpack(res.resume?.token)?.op===MusicProtocol.OP.RESUME&&Number.isSafeInteger(res.resume.sent))
       resume={...res.resume,cold:true};
-    if(valid&&MusicProtocol.unpack(res.token))await dispatch(res.token,source);
+    if(valid&&MusicProtocol.unpack(res.token)){
+      const event={token:res.token,sent:Date.now()};
+      await execute(event,()=>dispatch(event.token,source,event.sent));
+    }
     const total=rendered.rows.length;
     const supplied=(sample.rows||[]).filter(row=>row.art||(row.current&&sample.art)).length;
     const ready=rendered.rows.filter(row=>row.art||(row.current&&rendered.art)).length;
@@ -369,7 +475,7 @@ async function tick(){
     await report(sample.state==='multiple-sources'?'Choose your player in Music Deck.':valid?
       (res.stream?'Connected to PhoneBox · Live commands'+covers:'Connected · Compatibility mode. Reload the updated extension.') :
       (wake?'Standby · Tap Resume music on your phone.':'Open YouTube Music in this profile.'));
-  } catch(e){lastSent=0;await report(MusicProtocol.clean(e.message,150) || 'Bridge unavailable.');}
+  } catch(e){lastSent=0;trace('exchange',failureCode(e.message));await report(MusicProtocol.clean(e.message,150) || 'Bridge unavailable.');}
   finally{tickBusy=false;if(rescan||resume||queued)void tick();else reloadWhenIdle();}
 }
 function start(){if(!timer)timer=setInterval(tick,1100);void tick();}
@@ -389,8 +495,24 @@ async function configure(message) {
     await chrome.storage.local.set({enabled:false});await stop(old.port);
   }
   await chrome.storage.local.set({enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile});
+  trace(message.enabled===true?'controls.enabled':'controls.disabled');
   if(message.enabled===true)start();
   return {};
+}
+async function readDiagnostics(){
+  // Do not start another host, interrupt a command or enable sharing for export.
+  for(let i=0;link&&(tickBusy||request)&&i<40;i++)await sleep(50);
+  await logWrites;
+  if(!link||tickBusy||request||reloadPending)return {partial:true};
+  tickBusy=true;
+  try{
+    const result=await native({op:'diagnostics'});
+    return result?.ok&&Array.isArray(result.entries)?{entries:result.entries}:{partial:true};
+  }catch{return {partial:true};}
+  finally{
+    tickBusy=false;
+    if(rescan||resume||queued)void tick();else reloadWhenIdle();
+  }
 }
 async function checkSetup(message){
   const config=await chrome.storage.local.get(['enabled','port']);
@@ -419,11 +541,24 @@ async function checkSetup(message){
 let settings=Promise.resolve();
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return false;
+  if(message?.type==='mediaError'&&sender.frameId===0&&sender.tab&&sender.url?.startsWith(MUSIC)){
+    const context=activeTrace&&source?.tabId===sender.tab.id?{...activeTrace}:
+      {sent:Date.now(),id:'media-'+Date.now()+'-'+(++mediaSequence),step:'media'};
+    const codes=['media_unknown','media_aborted','media_network','media_decode','media_unsupported'];
+    const reason=Number.isInteger(message.code)&&codes[message.code]||codes[0];
+    chrome.storage.local.get('enabled').then(({enabled})=>{
+      if(enabled)trace('media.error',reason,null,context);
+    });
+    return false;
+  }
   if(message?.type==='reload'&&sender.url===chrome.runtime.getURL('setup.html')){
     reloadPending=true;reply({pending:true});reloadWhenIdle();return false;
   }
-  if(['configure','checkSetup','repairSetup'].includes(message?.type)&&sender.url===chrome.runtime.getURL('setup.html')){
-    const p=settings.then(()=>message.type==='configure'?configure(message):checkSetup(message));
+  if(['configure','checkSetup','repairSetup','diagnostics'].includes(message?.type)&&sender.url===chrome.runtime.getURL('setup.html')){
+    const p=settings.then(()=>{
+      if(message.type==='diagnostics')return readDiagnostics();
+      return message.type==='configure'?configure(message):checkSetup(message);
+    });
     settings=p.catch(()=>{});p.then(reply,e=>reply({error:e.message}));return true;
   }
   if(message?.type==='wake'&&sender.frameId===0&&sender.tab&&sender.url?.startsWith(MUSIC)){
@@ -434,6 +569,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
 // The bundled installer registers precisely this extension. Chrome approval
 // completes first-run setup. Never override a previously saved opt-out.
 async function initialize(){
+  trace('worker.start');
   const {enabled}=await chrome.storage.local.get('enabled');
   if(enabled===true){start();return;}
   if(enabled!==undefined)return;
@@ -447,7 +583,7 @@ async function initialize(){
       }).catch(()=>report('Open Music Deck options to finish setup.'));
       return;
     }
-  }catch{}
+  }catch(e){trace('initialize',failureCode(e.message));}
   drop();
   await report('Run the Music Deck desktop bundle first, then reload this extension.');
 }

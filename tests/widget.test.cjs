@@ -21,6 +21,19 @@ function open(file){
   vm.runInContext(source.match(/<script>([\s\S]*)<\/script>/)[1],ctx);
   return {nodes,ctx,window,listeners,timers,calls};
 }
+test('refused shortcuts stay visible on the phone even without local storage',async()=>{
+  const w=open('widget/music-deck.html');
+  const dialog=w.ctx.document.getElementById('errorDialog');
+  dialog.showModal=()=>{};dialog.close=()=>{};
+  w.window.phonebox.run=()=>false;
+  for(let i=0;i<2;i++){
+    w.nodes.play.click();await new Promise(resolve=>setImmediate(resolve));
+  }
+  w.nodes.errorHistory.click();
+  assert.equal(w.nodes.errorText.textContent.match(/shortcut_refused/g)?.length,2);
+  w.nodes.clearHistory.click();w.nodes.errorHistory.click();
+  assert.match(w.nodes.errorText.textContent,/No recent/);
+});
 test('a closed player clears progress and controls, even if the last push is replayed',()=>{
   for(const playback of ['playing','buffering']){
     const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;

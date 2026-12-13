@@ -160,7 +160,14 @@ func (s *setupSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	default:
 	}
+	start := time.Now()
 	result, err := s.action(request.Action, request.Port)
+	switch request.Action {
+	case "inspect", "install", "verify", "reveal", "finish":
+		recordResult("wizard."+request.Action, start, err)
+	default:
+		logs.write(logEntry{Event: "wizard.invalid_request"})
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
 		result = object{"error": err.Error()}

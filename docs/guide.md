@@ -73,6 +73,26 @@ Search by song or artist in **Up next**. Search runs on the phone and covers the
 
 The header shows the provider and connection. **Live** indicates a recent snapshot from the desktop command stream. **Standby** means the player can be started from your phone. Queue covers load separately, so a track with no artwork remains usable. Search and reorder are available in the [standalone demo](../preview/music-deck-demo.html) without changing your player.
 
+## Troubleshooting with logs
+
+In v1.1.0, capture the logs soon after the problem occurs. Music Deck keeps recent activity locally and never uploads your logs.
+
+1. On the phone, tap the **Music Deck** title to see recent command failures. Note the time, command and trace ID. A shortcut that never reached the bridge may have only a revision number. These records stay on the phone.
+2. In the Music Deck Chrome popup, select **Download logs**. Open the downloaded `music-deck-…jsonl` file in a text editor. It combines Chrome and desktop events in UTC order when the bridge is connected. If the popup reports a partial export, retrieve the desktop files separately.
+3. Search for the trace ID to follow that command. Otherwise search for the command and revision near the failure time. Each line is one JSON event. Look for `reason` on a failed step, then check the final result. For example, `play_interrupted` on attempt 1 followed by a successful attempt 2 means Resume recovered. A `chrome.discard` entry gives the reason a command was dropped. Media errors during automatic playback can have their own `media-` ID.
+
+To open the desktop logs even when Chrome is unavailable, run **Logs.cmd**, **Logs.command** or **Logs.sh** from your extracted bundle. The same folder is available directly.
+
+| System | Logs folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Programs\PhoneBoxMusicDeck\Logs` |
+| macOS | `~/Library/Application Support/PhoneBoxMusicDeck/Logs` |
+| Linux | `$XDG_CONFIG_HOME/PhoneBoxMusicDeck/Logs` or `~/.config/PhoneBoxMusicDeck/Logs` |
+
+The desktop keeps `music-deck.jsonl` and `music-deck.previous.jsonl` (256 KiB each). Chrome keeps the latest 300 events across reloads. The phone keeps up to 100 failures, only for the current page session if local storage is unavailable. Successful periodic updates are omitted. An abrupt crash or unavailable storage can leave a trace incomplete.
+
+Review the records before reporting a bug. Share just the relevant trace and reproduction steps. Keep settings, setup links and personal information private.
+
 ## Features and privacy
 
 The widget shows playback progress, metadata and available artwork. It supports transport controls, volume, seek, shuffle, repeat and a pinned current track plus up to 29 upcoming entries per page. Queue editing requires an unambiguous current row and available YouTube Music controls. Music Deck looks for an exact queue removal label in the visible YouTube Music menu. Supported labels include English, German, Spanish, French, Hindi and Japanese. If a label is unfamiliar, disabled or ambiguous, Music Deck leaves the queue unchanged. Close the menu on the computer before trying again. Unconfirmed commands can still have taken effect. Check the PC before retrying.

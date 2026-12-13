@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -12,6 +13,13 @@ func run(args []string) (string, error) {
 	p, e := locations()
 	if e != nil {
 		return "", e
+	}
+	if len(args) == 1 && args[0] == "--logs" {
+		if err := logs.prepare(); err != nil {
+			return "", err
+		}
+		reveal(logs.dir)
+		return "", nil
 	}
 	if len(args) > 0 && strings.HasPrefix(args[0], "chrome-extension://") {
 		cfg, e := load(p.root)
@@ -87,6 +95,10 @@ func run(args []string) (string, error) {
 }
 func main() {
 	args := os.Args[1:]
+	if p, err := locations(); err == nil {
+		logs.dir = filepath.Join(p.root, "Logs")
+	}
+	finish := logProcess(args)
 	silent := len(args) > 0 && (strings.HasPrefix(args[0], "chrome-extension://") || args[0] == "--command")
 	for _, arg := range args {
 		if arg == "--quiet" {
@@ -94,12 +106,13 @@ func main() {
 		}
 	}
 	text, e := run(args)
+	finish(e)
 	if e != nil {
 		text = e.Error()
 	}
 	if !silent && text != "" {
 		notify(text)
-	} else if len(args) > 0 && !strings.HasPrefix(args[0], "chrome-extension://") && args[0] != "--command" {
+	} else if text != "" && len(args) > 0 && !strings.HasPrefix(args[0], "chrome-extension://") && args[0] != "--command" {
 		fmt.Fprintln(os.Stderr, text)
 	}
 	if e != nil {

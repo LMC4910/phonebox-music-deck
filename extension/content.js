@@ -3,6 +3,13 @@
   if(location.origin!=='https://music.youtube.com'||globalThis.musicDeckAttached)return;
   globalThis.musicDeckAttached=true;
   const provider=createMusicProvider(document,()=>navigator.mediaSession?.metadata);
+  // Capture real media failures even if autoplay advanced without a phone tap.
+  // Never send the media URL, account details or browser error strings.
+  document.addEventListener?.('error',event=>{
+    const media=event.target;
+    if(!event.isTrusted||!['VIDEO','AUDIO'].includes(media?.tagName)||!media.error||!chrome.runtime?.id)return;
+    chrome.runtime.sendMessage({type:'mediaError',code:media.error.code}).catch(()=>{});
+  },true);
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
     if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply'].includes(message.type))return false;
     if(message.type==='capture'){watchQueue();reply(provider.capture());return false;}

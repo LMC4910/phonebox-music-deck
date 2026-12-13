@@ -75,7 +75,7 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
         else:
             assert struct.unpack_from('<II',image)==(0xfeedfacf,{'amd64':0x1000007,'arm64':0x100000c}[arch])
         files['bin/'+name] = image
-    for action,option in [('Install',''),('Verify','--verify'),('Uninstall','--uninstall')]:
+    for action,option in [('Install',''),('Verify','--verify'),('Uninstall','--uninstall'),('Logs','--logs')]:
         files[action+'.'+ext] = launcher(system,option)
     files['Read me.txt'] = (f'Music Deck {version} for {label}\n\n'
       f'1. Extract this archive. Run PhoneBox Agent and close its settings editor.\n'
@@ -88,6 +88,7 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
       'Approving the extension enables local playback sharing and control. Disable it in the extension popup at any time. '
       'Use one Chrome profile. No additional runtime or service is required.\n'
       f'Run Verify.{ext} for a refresh test. To remove, disable sharing, run Uninstall.{ext} with PhoneBox running, then remove the extension in Chrome.\n'
+      f'For troubleshooting, use Download logs in Chrome or open the local desktop log folder with Logs.{ext}.\n'
       'Check SHA256SUMS.txt before installing. No admin or sudo needed.\n').encode()
     name='Music-Deck-'+version+'-'+label
     if system=='linux':

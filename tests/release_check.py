@@ -72,12 +72,12 @@ def main():
         assert hashlib.sha256(path.read_bytes()).hexdigest() == hashes[path.name], path
         entries = read_archive(path)
         files = {name: content for name, mode, content in entries}
-        assert len(entries) == len(files) == 6
+        assert len(entries) == len(files) == 7
         assert files['Music Deck/Read me.txt'].startswith(f'Music Deck {version} for {label}'.encode())
         for name, mode, _ in entries:
             if not name.endswith('.txt') and system != 'windows':
                 assert mode & 0o111 == 0o111, name
-        for action, arg in [('Install', ''), ('Uninstall', '--uninstall'), ('Verify', '--verify')]:
+        for action, arg in [('Install', ''), ('Uninstall', '--uninstall'), ('Verify', '--verify'), ('Logs', '--logs')]:
             launcher = files[f'Music Deck/{action}.{ext}'].decode()
             assert 'amd64' in launcher and 'arm64' in launcher
             command = launcher.splitlines()[-1].removeprefix('exec ').split()

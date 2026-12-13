@@ -14,6 +14,33 @@
     status.setAttribute?.('data-state',state||(/^Connected\b/i.test(value)?'live':'idle'));
   }
   document.querySelector('#version').textContent='v'+chrome.runtime.getManifest().version;
+  const download=document.querySelector('#downloadLogs'),logResult=document.querySelector('#logResult');
+  download.addEventListener('click',async()=>{
+    if(download.disabled)return;
+    download.disabled=true;
+    logResult.textContent='Collecting local logs…';
+    try{
+      const report=await chrome.runtime.sendMessage({type:'diagnostics'}).catch(()=>null);
+      const local=await chrome.storage.local.get('deckLog').catch(()=>({}));
+      const desktop=Array.isArray(report?.entries)?report.entries:[];
+      const browser=Array.isArray(local.deckLog)?local.deckLog:[];
+      const events=[...desktop,...browser].sort((a,b)=>a.time.localeCompare(b.time));
+      if(!events.length){
+        logResult.textContent='No logs available here. Run Logs from the desktop bundle.';
+        return;
+      }
+      const blob=new Blob(events.map(e=>JSON.stringify(e)+'\n'),{type:'application/x-ndjson'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download='music-deck-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jsonl';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      logResult.textContent=desktop.length&&browser.length?'Downloading desktop and Chrome logs. Review before sharing.':
+        desktop.length?'Downloading desktop logs. Chrome history is unavailable.':
+        'Downloading Chrome logs only. Run Logs from the desktop bundle for the rest.';
+    }catch{logResult.textContent='Could not download logs. Run Logs from the desktop bundle.';}
+    finally{download.disabled=false;}
+  });
   reload.addEventListener('click',async()=>{
     paint('Reconnecting Music Deck…');
     // A pre-0.8 worker cannot handle reload requests. The new popup can

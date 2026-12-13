@@ -81,6 +81,8 @@ The Chrome extension reads the player and queue from YouTube Music. Chrome Nativ
 
 **Privacy.** The phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. Music Deck does not transmit audio or collect Google credentials. See [features and privacy](docs/guide.md#features-and-privacy).
 
+**Troubleshooting in the v1.1.0 preview.** Use **Download logs** in the Chrome popup and tap the **Music Deck** title on the phone to [trace a playback failure](docs/guide.md#troubleshooting-with-logs).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the source layout, test commands and development workflow. [Report a bug](https://github.com/LMC4910/phonebox-music-deck/issues/new) with your desktop OS, Chrome and PhoneBox versions, and steps to reproduce. Please remove personal information from screenshots and logs.

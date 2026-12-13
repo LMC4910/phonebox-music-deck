@@ -124,7 +124,8 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0),
             assert check['missing'] == 'shortcut' and revision == 3
             assert exchange(op='repairSetup', repairVersion=check['repairVersion'])['ok']
             assert revision == 4 and settings['shortcuts'][0]['cmd'] == str(installed)
-            state = dict(schema=2, state='ready', rev=123, observedAt=int(time.time()*1000), cap=dict(refresh=True))
+            state = dict(schema=2, state='ready', rev=123, observedAt=int(time.time()*1000), cap=dict(refresh=True),
+                         track=dict(title='PRIVATE_TRACK', artist='PRIVATE_ARTIST'))
             assert exchange(op='exchange', stream=True, active=True, state=state)['stream']
             with subprocess.Popen(command('Verify'), env=env) as verify:
                 token = commands.get(timeout=5)
@@ -132,8 +133,22 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0),
                 event = receive()
                 assert event['token'] == int(token) and event['event'] == 'command'
                 state.update(rev=124,ack=dict(token=int(token),status='ok'))
-                exchange(op='publish', state=state)
+                exchange(op='publish', state=state, commandSent=event['sent'])
                 assert verify.wait(10) == 0
+            for sent in (event['sent']+1, event['sent']+2):
+                state.update(ack=dict(token=123*16384+1025,status='error',detail='play() interrupted PRIVATE_TRACK'))
+                exchange(op='publish', state=state, commandSent=sent)
+            records = exchange(op='diagnostics')['entries']
+            trace = str(int(token)//16384)+'-'+str(event['sent'])
+            assert {'command.sent','command.result'} <= {e['event'] for e in records if e.get('traceId') == trace}
+            assert {e['traceId'] for e in records if e.get('reason') == 'play_interrupted'} == {
+                '123-'+str(event['sent']+1), '123-'+str(event['sent']+2)}
+            assert {'wizard.install', 'phonebox.settings_write', 'bridge.repairSetup',
+                    'command.sent', 'command.result', 'verify.end'} <= {e['event'] for e in records}
+            assert any(e.get('command')=='refresh' and e['revision']==123 for e in records)
+            text = json.dumps(records)
+            assert all(secret not in text for secret in ('PRIVATE_TRACK','PRIVATE_ARTIST',tmp,key,native['allowed_origins'][0]))
+            assert exchange(op='exchange', stream=True, active=True)['stream']
         finally:
             host.stdin.close()
             host.wait(5)

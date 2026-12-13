@@ -43,9 +43,10 @@ function connectNative(){
     },disconnect(){child.stdin.end();}};
 }
 let agentPort,enabled=bundle?undefined:true;
-let online=true, resuming=false, launched=0, playing=false;
+let online=true, resuming=false, launched=0, playing=false, rejectPlay=false, deckLog=[];
 const chrome={runtime:{connectNative,onMessage:{addListener(){}}},
-  storage:{local:{get:async()=>({enabled,port:agentPort}),set:async config=>{
+  storage:{local:{get:async()=>({enabled,port:agentPort,deckLog}),set:async config=>{
+    if(config.deckLog){deckLog=config.deckLog;return;}
     assert.equal(config.port,agentPort);enabled=config.enabled;
   }},
            session:{set:async o=>{status=o.bridgeStatus;}}},
@@ -55,9 +56,10 @@ const chrome={runtime:{connectNative,onMessage:{addListener(){}}},
   },sendMessage:async(id,m)=>{
     if(m.type==='apply'){
       tabTime=performance.now();
-      assert.equal(m.token,rev*16384+(resuming?1025:11264));
+      assert.equal(m.token,rev*16384+(resuming||rejectPlay?1025:11264));
       if(resuming)playing=true;
-      ack={token:m.token,status:'ok',detail:'refreshed'};rev++;
+      ack=rejectPlay?{token:m.token,status:'error',detail:'play() interrupted PRIVATE_TRACK'}:
+        {token:m.token,status:'ok',detail:'refreshed'};rev++;
     }
     return {schema:2,state:'ready',rev,observedAt:Date.now(),ack,track:{title:'Fixture'},
       playback:playing?'playing':'paused',position:playing?(performance.now()-tabTime)/1000:0,cap:{play:true}};
@@ -106,6 +108,31 @@ async function main(){
   samples.sort((a,b)=>a-b);
   console.log('100 refreshes including native host restart. Sender to simulated tab: median '+samples[49].toFixed(1)+' ms, p95 '+samples[94].toFixed(1)+' ms');
   if(bundle){
+    rejectPlay=true;
+    const failures=new Set();
+    for(let i=0;i<2;i++){
+      await wait(()=>!vm.runInContext('tickBusy',ctx));
+      const token=rev*16384+1025;
+      const [code]=await once(spawn(exe,['--command',String(token)],{env,windowsHide:true}),'close');
+      assert.equal(code,0);
+      await wait(()=>received?.ack?.token===token&&!vm.runInContext('tickBusy',ctx));
+      assert.equal(received.ack.status,'error');
+      assert.ok(Number.isSafeInteger(received.ack.sent));
+      failures.add(Math.floor(token/16384)+'-'+received.ack.sent);
+    }
+    rejectPlay=false;
+    const report=await vm.runInContext('readDiagnostics()',ctx);
+    assert.equal(failures.size,2);
+    assert.doesNotMatch(JSON.stringify([report,deckLog]),/PRIVATE_TRACK|Fixture/);
+    for(const traceId of failures){
+      const desktop=report.entries.filter(e=>e.traceId===traceId);
+      assert.deepEqual(desktop.map(e=>e.event).sort(),['command.result','command.sent']);
+      assert.equal(desktop.find(e=>e.event==='command.result').reason,'play_interrupted');
+      const browser=deckLog.filter(e=>e.traceId===traceId);
+      assert.equal(browser.at(-1).reason,'play_interrupted');
+      assert.equal(browser.at(-1).event,'chrome.result');
+    }
+    console.log('Both failed Play commands matched the phone acknowledgement, desktop records and Chrome trace.');
     // Keep the configured port through an Agent outage. The first retry must
     // carry the missed snapshot even though the player did not change again.
     await wait(()=>!vm.runInContext('tickBusy',ctx));
