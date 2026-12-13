@@ -4,7 +4,7 @@
 
 Control YouTube Music on your computer from a paired [PhoneBox](https://github.com/ersinkoc/phonebox) screen. See what’s playing, seek through the current song, or move a track to the front of the queue without switching windows. Audio stays on your computer.
 
-**[Download v1.0.0](https://github.com/LMC4910/phonebox-music-deck/releases/tag/v1.0.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+**[Download v1.0.0](https://github.com/LMC4910/phonebox-music-deck/releases/tag/v1.0.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 <p>
   <img src="docs/images/phone.png" width="300" alt="Music Deck on a phone with album artwork, playback controls and a searchable queue">
