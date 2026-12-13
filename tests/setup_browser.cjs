@@ -37,21 +37,20 @@ const {version}=require('../extension/manifest.json');
     await page.getByText('Update to v9.1.0').waitFor({timeout:3000});
     await page.click('#autoUpdates');
     await page.click('#version');
-    for(const width of [360,320,800]){
+    assert.equal(await page.isVisible('#updates'),false);
+    async function checkBounds(width){
       await page.setViewportSize({width,height:600});
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
-        document.querySelector('#save').getBoundingClientRect().bottom<=innerHeight));
+      const bounds=await page.evaluate(()=>({width:document.documentElement.scrollWidth,
+        bottom:document.querySelector('#save').getBoundingClientRect().bottom}));
+      assert.ok(bounds.width<=width&&bounds.bottom<=600,`Popup at ${width}px: ${JSON.stringify(bounds)}`);
     }
+    for(const width of [360,320,800])await checkBounds(width);
     await page.setViewportSize({width:360,height:600});
     await page.click('#check');
     assert.equal(await page.textContent('#repair'),'Restore page and shortcut');
     assert.equal(await page.evaluate(()=>messages.length),1);
     assert.equal(await page.evaluate(()=>messages[0].type),'checkSetup');
-    for(const width of [320,360]){
-      await page.setViewportSize({width,height:600});
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
-        document.querySelector('#save').getBoundingClientRect().bottom<=innerHeight));
-    }
+    for(const width of [320,360])await checkBounds(width);
     await page.evaluate(()=>storageChange({bridgeStatus:{newValue:'Standby'}},'session'));
     assert.equal(await page.isVisible('#repair'),true);
     if(process.env.SCREENSHOTS)await page.screenshot({path:'build/setup-restore.png'});

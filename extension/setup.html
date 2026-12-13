@@ -12,9 +12,8 @@ main{padding:20px}
 header,.toggle,footer{display:flex;align-items:center;gap:12px}
 .mark{width:25px;color:var(--accent)}
 h1{font-size:20px;letter-spacing:-.045em;line-height:1.2;margin:0}
-#version{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#version{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;cursor:pointer;background:none;padding:0 4px;min-height:28px;text-decoration:underline;text-underline-offset:3px}
 #version:hover{color:var(--ink)}
-#version{cursor:pointer;background:none;padding:0 4px;min-height:28px;text-decoration:underline;text-underline-offset:3px}
 #version.available,#updates a{color:var(--live)}
 #updates{padding:12px 0 4px}
 #updates p{margin:0 0 8px}
@@ -26,7 +25,7 @@ h1{font-size:20px;letter-spacing:-.045em;line-height:1.2;margin:0}
 #status[data-state=error]{color:var(--warn)}
 #status[data-state=error]:before{background:currentColor}
 .playback{background:var(--field);border-radius:8px;padding:0 14px}
-.toggle{padding:14px 0;cursor:pointer;justify-content:space-between}
+.toggle{padding:12px 0;cursor:pointer;justify-content:space-between}
 .toggle+.toggle{border-top:1px solid var(--line)}
 b,.fields label,button{font-weight:600}
 small,p{color:var(--muted);font-size:12.5px;line-height:1.45}
@@ -36,7 +35,7 @@ input[type=checkbox]{appearance:none;margin:0;width:39px;height:23px;flex:none;b
 input[type=checkbox]:before{content:"";display:block;width:17px;height:17px;border-radius:50%;background:var(--ink)}
 input[type=checkbox]:checked{background:var(--ink)}
 input:checked:before{background:var(--base);transform:translateX(16px)}
-.connection{padding:20px 0 16px}
+.connection{padding:16px 0 14px}
 .fields{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(102px,1fr);gap:12px}
 .fields label{font-size:13px}
 .fields input{width:100%;height:38px;display:block;margin-top:7px;padding:0 10px;background:var(--base);border:1px solid var(--off);border-radius:5px;font-size:14px;font-weight:400}
@@ -88,8 +87,8 @@ button:disabled{opacity:.6;cursor:wait}
 <label>Chrome profile folder<input id="profile" placeholder="Auto" maxlength="12" pattern="Default|Profile [1-9][0-9]{0,3}" aria-describedby="profileHelp" title="Use Default, Profile 1 or another numbered profile. Leave blank for automatic detection."></label>
 <label>PhoneBox port<input id="port" type="number" value="8765" min="1024" max="65535" required></label>
 </div>
-<p id="profileHelp">Leave blank for automatic detection. To pick a profile, enter its folder from <code>chrome://version</code>, such as <code>Profile 1</code>.</p>
-<p>Use one Chrome profile. If several players are active, choose one on your phone.</p>
+<p id="profileHelp">Leave blank for automatic detection or enter a folder from <code>chrome://version</code>, such as <code>Profile 1</code>.</p>
+<p>Use one profile. Pick a player on your phone.</p>
 </div>
 <footer><button type="button" id="reload"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg>Reload Music Deck</button>
 <button id="save" aria-live="polite">Save changes</button></footer>
