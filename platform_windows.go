@@ -13,7 +13,7 @@ import (
 func chromeHome() string {
 	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Google", "Chrome", "User Data")
 }
-func startChrome(args []string) error {
+func chromeExecutable() string {
 	for _, base := range []string{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"} {
 		if !filepath.IsAbs(os.Getenv(base)) {
 			continue
@@ -22,6 +22,12 @@ func startChrome(args []string) error {
 		if _, e := os.Stat(exe); e != nil {
 			continue
 		}
+		return exe
+	}
+	return ""
+}
+func startChrome(args []string) error {
+	if exe := chromeExecutable(); exe != "" {
 		path, _ := syscall.UTF16PtrFromString(exe)
 		for i, arg := range args {
 			args[i] = syscall.EscapeArg(arg)
@@ -32,9 +38,17 @@ func startChrome(args []string) error {
 		if result > 32 {
 			return nil
 		}
-		break
 	}
 	return errors.New("could not launch Google Chrome")
+}
+
+func openSetup(url string) error {
+	target, _ := syscall.UTF16PtrFromString(url)
+	result, _, _ := syscall.NewLazyDLL("shell32.dll").NewProc("ShellExecuteW").Call(0, 0, uintptr(unsafe.Pointer(target)), 0, 0, 1)
+	if result <= 32 {
+		return errors.New("could not open your default browser. Run Install.cmd --quiet for command-line setup")
+	}
+	return nil
 }
 
 func locations() (paths, error) {

@@ -154,10 +154,16 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
  .brand{gap:4px}.state{gap:4px}#badge:before{margin-right:4px}.mark{width:18px}
  .rowbutton{min-width:36px}.now-tag{max-width:84px}.current .label{padding-right:90px}
 }
+#errorHistory{color:inherit;font:inherit}
+#errorDialog{width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
+#errorDialog::backdrop{background:#0009}
+#errorDialog div{display:flex;justify-content:space-between;align-items:center}
+#errorDialog button{color:#ff92a9;font-size:14px;min-height:36px}
+#errorText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:12px;max-height:47vh;overflow:auto}
 </style></head>
 <body><main>
 <header>
-  <div class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="wordmark">Music Deck <span id="demoLabel" hidden>/ DEMO</span></span></div>
+  <button type="button" class="brand" id="errorHistory" title="Recent command errors" aria-label="Music Deck error history"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="wordmark">Music Deck <span id="demoLabel" hidden>/ DEMO</span></span></button>
   <div class="state"><span id="connection"></span><span id="badge">Offline</span></div>
 </header>
 <div class="deck">
@@ -189,6 +195,11 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
 </div>
 </main>
+<dialog id="errorDialog" aria-labelledby="historyTitle">
+<div><strong id="historyTitle">Recent command errors</strong><button type="button" id="closeHistory">Close</button></div>
+<pre id="errorText"></pre>
+<button type="button" id="clearHistory">Clear history on this phone</button>
+</dialog>
 <template id="nextIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h7"/><path d="m15 11 7 5-7 5z" fill="currentColor" stroke="none"/></svg></template>
 <template id="currentIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v8m5-14v14m5-11v11m5-6v6"/></svg></template>
 <script>/*__BUNDLE__*/</script>

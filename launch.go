@@ -155,6 +155,9 @@ func startPlayer(launch func(bool) (bool, error)) (bool, error) {
 // Only an explicit resume can cold-start Chrome. Normal playback and queue
 // commands fail closed if their original browser session is gone.
 func coldStart(token int64, launch func(bool) (bool, error)) error {
+	return coldStartAt(token, launch, time.Now().UnixMilli())
+}
+func coldStartAt(token int64, launch func(bool) (bool, error), sent int64) error {
 	if !isWake(token) {
 		return errors.New("player offline")
 	}
@@ -175,7 +178,7 @@ func coldStart(token int64, launch func(bool) (bool, error)) error {
 		os.Remove(launchGuard)
 		return e
 	}
-	e = json.NewEncoder(f).Encode(wakeRequest{token, time.Now().UnixMilli()})
+	e = json.NewEncoder(f).Encode(wakeRequest{token, sent})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr
 	}

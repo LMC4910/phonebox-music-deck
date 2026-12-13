@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import struct
@@ -14,6 +15,9 @@ import zipfile
 root = Path(__file__).resolve().parent
 os.chdir(root)
 version = json.loads(Path('extension/manifest.json').read_text())['version']
+store_id = os.environ.get('MUSIC_DECK_STORE_ID','')
+if store_id and not re.fullmatch('[a-p]{32}', store_id):
+    raise ValueError('MUSIC_DECK_STORE_ID must be the 32-letter Chrome Web Store item ID')
 release = root / 'dist' / version
 release.mkdir(parents=True, exist_ok=True)
 build = root / 'build' / 'bundles'
@@ -21,6 +25,14 @@ build.mkdir(parents=True, exist_ok=True)
 subprocess.run([sys.executable, 'build.py'], check=True)
 env = dict(os.environ, CGO_ENABLED='0', GOPROXY='off', GOCACHE=str(root/'build/go-cache'), GOTMPDIR=str(build))
 subprocess.run(['go','test','-count=1','.'], env=dict(env,TEMP=str(build),TMP=str(build)),check=True)
+
+# Only extension assets belong in the Chrome Web Store upload.
+store_dir = root / 'build/webstore'
+store_dir.mkdir(exist_ok=True)
+with zipfile.ZipFile(store_dir / f'Music-Deck-{version}-Chrome.zip', 'w') as upload:
+    for pattern in ('manifest.json', 'setup.html', '*.js', 'icon*.png'):
+        for path in sorted(Path('extension').glob(pattern)):
+            upload.writestr(zipfile.ZipInfo(path.name), path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
 
 def launcher(system, option):
     if system == 'windows':
@@ -47,6 +59,8 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
         name = 'MusicDeck-' + arch + ('.exe' if system=='windows' else '')
         target = build / (system+'-'+name)
         flags = '-s -w' + (' -H=windowsgui' if system=='windows' else '')
+        if store_id:
+            flags += ' -X main.storeID=' + store_id
         print('Building',system,arch,flush=True)
         subprocess.run(['go','build','-trimpath','-buildvcs=false','-ldflags',flags,'-o',str(target),'.'],
                        env=dict(env,GOOS=system,GOARCH=arch),check=True)
@@ -61,12 +75,12 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
         else:
             assert struct.unpack_from('<II',image)==(0xfeedfacf,{'amd64':0x1000007,'arm64':0x100000c}[arch])
         files['bin/'+name] = image
-    for action,option in [('Install',''),('Verify','--verify'),('Uninstall','--uninstall')]:
+    for action,option in [('Install',''),('Verify','--verify'),('Uninstall','--uninstall'),('Logs','--logs')]:
         files[action+'.'+ext] = launcher(system,option)
     files['Read me.txt'] = (f'Music Deck {version} for {label}\n\n'
       f'1. Extract this archive. Run PhoneBox Agent and close its settings editor.\n'
       f'2. Run Install.{ext} as your own user. Keep the bin folder next to it during setup.\n'
-      '3. For a new install, open chrome://extensions. Enable Developer mode, click Load unpacked and choose the installed extension folder shown by setup. For upgrades, a connected version 0.8.0 or later can reload automatically. If needed open the extension popup and select Reload Music Deck.\n'
+      '3. Follow the setup page in your browser. Approve the extension in the Chrome profile you use for YouTube Music. For upgrades, a connected version 0.8.0 or later can reload automatically. If needed open the extension popup and select Reload Music Deck.\n'
       '4. Select Music Deck on your phone. Tap Resume music to start or reconnect to YouTube Music.\n\n'
       'Resume can open Chrome and YouTube Music on demand. To disable this or select a Chrome profile, open Music Deck options. '
       'If playback stalls, the player may appear briefly without requesting focus. Music Deck checks that playback advances before confirming. '
@@ -74,7 +88,8 @@ for system,label,ext in [('windows','Windows','cmd'),('linux','Linux','sh'),('da
       'Approving the extension enables local playback sharing and control. Disable it in the extension popup at any time. '
       'Use one Chrome profile. No additional runtime or service is required.\n'
       f'Run Verify.{ext} for a refresh test. To remove, disable sharing, run Uninstall.{ext} with PhoneBox running, then remove the extension in Chrome.\n'
-      'These builds have no publisher signature or macOS notarization. Check SHA256SUMS.txt before installing. No admin or sudo needed.\n').encode()
+      f'For troubleshooting, use Download logs in Chrome or open the local desktop log folder with Logs.{ext}.\n'
+      'Check SHA256SUMS.txt before installing. No admin or sudo needed.\n').encode()
     name='Music-Deck-'+version+'-'+label
     if system=='linux':
         archive=release/(name+'.tar.gz')

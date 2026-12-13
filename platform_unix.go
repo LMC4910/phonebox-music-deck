@@ -12,6 +12,32 @@ import (
 )
 
 func chromeHome() string { p, _ := locations(); return filepath.Dir(filepath.Dir(p.manifest)) }
+func openSetup(url string) error {
+	opener := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		opener = "/usr/bin/open"
+	}
+	cmd := exec.Command(opener, url)
+	if err := cmd.Start(); err != nil {
+		return errors.New("open a desktop session or run the installer with --quiet")
+	}
+	go cmd.Wait()
+	return nil
+}
+func chromeExecutable() string {
+	paths := []string{"/usr/bin/google-chrome-stable", "/usr/bin/google-chrome", "/opt/google/chrome/google-chrome"}
+	if runtime.GOOS == "darwin" {
+		home, _ := os.UserHomeDir()
+		const chrome = "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+		paths = []string{"/" + chrome, filepath.Join(home, chrome)}
+	}
+	for _, path := range paths {
+		if info, e := os.Stat(path); e == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return path
+		}
+	}
+	return ""
+}
 func startChrome(args []string) error {
 	if runtime.GOOS == "darwin" {
 		home, _ := os.UserHomeDir()
@@ -21,14 +47,12 @@ func startChrome(args []string) error {
 		}
 		return exec.Command("/usr/bin/open", append([]string{"-g", "-j", "-a", "Google Chrome", "--args"}, args...)...).Run()
 	}
-	for _, path := range []string{"/usr/bin/google-chrome-stable", "/usr/bin/google-chrome", "/opt/google/chrome/google-chrome"} {
-		if _, e := os.Stat(path); e == nil {
-			cmd := exec.Command(path, args...)
-			if e = cmd.Start(); e != nil {
-				return e
-			}
-			return cmd.Process.Release()
+	if path := chromeExecutable(); path != "" {
+		cmd := exec.Command(path, args...)
+		if e := cmd.Start(); e != nil {
+			return e
 		}
+		return cmd.Process.Release()
 	}
 	return errors.New("could not locate Google Chrome")
 }

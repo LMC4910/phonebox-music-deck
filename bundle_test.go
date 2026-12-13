@@ -81,8 +81,12 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatal("rollback failed")
 	}
 	conflict = false
+	// A store-enabled upgrade must keep the original unpacked approval.
+	previousID := storeID
+	t.Cleanup(func() { storeID = previousID })
+	storeID = strings.Repeat("p", 32)
 	next, e := install(a, p, reg, self, false)
-	if e != nil || next.Executable == cfg.Executable {
+	if e != nil || next.Executable == cfg.Executable || next.Origin != cfg.Origin || next.Port != cfg.Port {
 		t.Fatal("upgrade failed", e)
 	}
 	if _, e = install(a, p, reg, self, true); e != nil {
@@ -90,6 +94,10 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 	if reg.path != "" || strings.Contains(string(data), shortcutID) || !bytes.Contains(data, []byte("music")) {
 		t.Fatal("uninstall failed")
+	}
+	fresh, e := install(a, p, reg, self, false)
+	if e != nil || fresh.Origin != storeOrigin() || checkOwner(reg.path, fresh.Folder) != nil {
+		t.Fatalf("fresh store installation: %v", e)
 	}
 }
 

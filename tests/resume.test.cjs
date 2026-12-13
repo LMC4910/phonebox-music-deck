@@ -9,7 +9,7 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
   interrupted=false,ignored=false,slowLaunch=false,navigating=false}={}){
   const commands=[],requests=[],published=[],created=[];
   const updates=[],injections=[];
-  let receive,now=Date.now(),first=true,tick;
+  let receive,now=Date.now(),first=true,tick,deckLog=[];
   const port={
     onMessage:{addListener(f){receive=f;}},onDisconnect:{addListener(){}},
     postMessage(r){
@@ -53,7 +53,8 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
         return {id,state:opts.state};
       }
     },
-    storage:{local:{get:async()=>({enabled:true,launch:!disabled,port:8765})},session:{set:async()=>{}}},
+    storage:{local:{get:async()=>({enabled:true,launch:!disabled,port:8765,deckLog}),
+      set:async data=>{if(data.deckLog)deckLog=data.deckLog;}},session:{set:async()=>{}}},
     tabs:{query:async query=>navigating&&query.status==='loading'?[{pendingUrl:'https://music.youtube.com/'}]:tabs,create:async opts=>{
       created.push(opts);
       const t=tab(10);
@@ -80,14 +81,14 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
         }
         return sample;
       }}};
-  const ctx=vm.createContext({chrome,importScripts(){},Date:{now:()=>now},setInterval(fn){tick=fn;return 1;},
+  const ctx=vm.createContext({chrome,importScripts(){},Date:class extends Date{static now(){return now;}},setInterval(fn){tick=fn;return 1;},
     clearInterval(){},setTimeout(fn,ms){if(ms===300){now+=ms;queueMicrotask(fn);}},clearTimeout(){}});
   for(const file of ['protocol','discovery','artwork','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await flush();
   const send=token=>receive({event:'command',token,sent:now});
   const wake=()=>send(13*1024+16384);
   return {tabs,commands,created,requests,published,updates,injections,send,wake,tick,p:ctx.MusicProtocol,
-    latest:()=>published.at(-1),launches:()=>requests.filter(r=>r.op==='launch').length};
+    logs:()=>deckLog,latest:()=>published.at(-1),launches:()=>requests.filter(r=>r.op==='launch').length};
 }
 test('extension reload reattaches a previously open player without launching or navigating',async()=>{
   const player=Object.assign(tab(11),{detached:true,status:'complete',url:'https://music.youtube.com/watch?v=sample'});
@@ -124,6 +125,17 @@ test('an interrupted startup or ignored Play is retried once on the existing pla
     assert.ok(b.latest().position>0);
     assert.deepEqual(b.commands.map(c=>[c.id,c.resume]),[[7,true],[7,!options.ignored]]);
   }
+});
+test('resume keeps the original trace through interrupted playback and recovery',async()=>{
+  const b=await browser([],{interrupted:true});
+  b.wake();await flush();
+  const entries=b.logs().filter(e=>e.traceId);
+  assert.equal(new Set(entries.map(e=>e.traceId)).size,1);
+  const attempts=entries.filter(e=>e.event==='chrome.apply');
+  assert.deepEqual(attempts.map(e=>e.attempt),[1,2]);
+  assert.equal(attempts[0].reason,'play_interrupted');
+  assert.ok(entries.every(e=>e.command==='resume'));
+  assert.ok(entries.some(e=>e.event==='chrome.resume.end'&&!e.reason));
 });
 test('a slow PWA remains the only launch across new tokens, including after timeout',async()=>{
   const b=await browser([],{slowLaunch:true});

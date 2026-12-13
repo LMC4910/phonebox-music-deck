@@ -14,6 +14,13 @@ func run(args []string) (string, error) {
 	if e != nil {
 		return "", e
 	}
+	if len(args) == 1 && args[0] == "--logs" {
+		if err := logs.prepare(); err != nil {
+			return "", err
+		}
+		reveal(logs.dir)
+		return "", nil
+	}
 	if len(args) > 0 && strings.HasPrefix(args[0], "chrome-extension://") {
 		cfg, e := load(p.root)
 		if e != nil {
@@ -51,6 +58,9 @@ func run(args []string) (string, error) {
 	if *verify {
 		return "Refresh acknowledged.", a.verify()
 	}
+	if !*quiet && !*remove {
+		return "", wizard(p, *port)
+	}
 	self, e := os.Executable()
 	if e != nil {
 		return "", e
@@ -72,19 +82,23 @@ func run(args []string) (string, error) {
 	if *remove {
 		return "Music Deck removed. Remove the extension in Chrome as well.", nil
 	}
+	if cfg.Origin == storeOrigin() {
+		return "Music Deck is installed. Approve the extension in your YouTube Music profile at https://chromewebstore.google.com/detail/" + storeID, nil
+	}
 	if priorErr == nil {
 		if previous.Executable != cfg.Executable && sendLive(0) == nil {
 			return "Music Deck updated. The connected Chrome extension will reload after any pending commands finish.", nil
 		}
 		return "Music Deck is installed. Open the Music Deck extension in Chrome and select Reload Music Deck to reconnect. You can also use Reload at chrome://extensions.\n\nExtension folder\n" + cfg.Folder, nil
 	}
-	if !*quiet {
-		reveal(filepath.Dir(cfg.Folder))
-	}
 	return "Music Deck is installed in PhoneBox.\n\nIn your YouTube Music Chrome profile, open chrome://extensions. Enable Developer mode, select Load unpacked and choose the extension folder shown in the file manager. If already installed, select Reload instead.\n\n" + cfg.Folder + "\n\nSelect Music Deck on your phone. Approving the extension enables local sharing and playback controls. You can disable them in the extension popup.", nil
 }
 func main() {
 	args := os.Args[1:]
+	if p, err := locations(); err == nil {
+		logs.dir = filepath.Join(p.root, "Logs")
+	}
+	finish := logProcess(args)
 	silent := len(args) > 0 && (strings.HasPrefix(args[0], "chrome-extension://") || args[0] == "--command")
 	for _, arg := range args {
 		if arg == "--quiet" {
@@ -92,12 +106,13 @@ func main() {
 		}
 	}
 	text, e := run(args)
+	finish(e)
 	if e != nil {
 		text = e.Error()
 	}
-	if !silent {
+	if !silent && text != "" {
 		notify(text)
-	} else if len(args) > 0 && !strings.HasPrefix(args[0], "chrome-extension://") && args[0] != "--command" {
+	} else if text != "" && len(args) > 0 && !strings.HasPrefix(args[0], "chrome-extension://") && args[0] != "--command" {
 		fmt.Fprintln(os.Stderr, text)
 	}
 	if e != nil {

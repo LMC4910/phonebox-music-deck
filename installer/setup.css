@@ -1,0 +1,36 @@
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;color:#f7f7f5;background:#101010;--line:#353535;--dim:#bcbcbc;--pink:#ff7894}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+main{max-width:620px;margin:0 auto;padding:clamp(20px,6vh,72px) 24px}
+header,form,.actions,dl div{display:flex;align-items:center;gap:12px}
+header{font-weight:680;font-size:20px;letter-spacing:-.04em;gap:8px}
+svg,a{color:var(--pink)}
+span,small{color:#aaa;font-weight:450;font-size:13px;letter-spacing:normal}
+#close{margin-left:auto;border:0;color:var(--dim)}
+ol{display:flex;list-style:none;padding:0;margin:32px 0 38px;gap:5px;counter-reset:step}
+li{flex:1;color:#a1a1a1;font-size:14px;padding-top:9px;border-top:3px solid var(--line);counter-increment:step}
+li:before{content:counter(step) ". "}
+li[aria-current],li.done{border-color:var(--pink);color:#fff}
+h1{font-size:clamp(29px,5vw,38px);line-height:1.12;letter-spacing:-.045em;margin:0 0 12px;outline:none}
+p{color:var(--dim);margin:0 0 22px}
+strong,code{color:white}
+code{font:14px/1.55 ui-monospace,monospace}
+dl{margin:26px 0 12px}
+dl div{justify-content:space-between;border-bottom:1px solid var(--line);padding:13px 0}
+dd{margin:0;text-align:right;color:#85ddb7}
+dd.neutral{color:var(--dim)}
+dd.warn,#status.error{color:#ffae9c}
+small{display:block}
+form,.actions{flex-wrap:wrap;margin:0 0 25px;font-size:14px}
+input,button{font:inherit;font-size:15px;color:inherit;border-radius:7px}
+input{width:92px;background:#202020;border:1px solid #565656;padding:8px}
+button{cursor:pointer;border:0;background:#f5f5f2;color:#111;font-weight:650;padding:12px 20px}
+button.quiet{background:transparent;color:inherit;border:1px solid #484848;padding:9px 14px;font-size:14px}
+button:hover{opacity:.85}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible:not(h1){outline:3px solid var(--pink);outline-offset:3px}
+#folder{display:block;padding:16px;background:#222;border-radius:7px;margin-bottom:12px;overflow-wrap:anywhere}
+#store:not([hidden]){display:block;margin-bottom:22px}
+#status{margin-top:15px;overflow-wrap:anywhere}
+@media(max-width:440px){main{padding:20px 16px}li{font-size:12px}dl{font-size:14px}header{font-size:18px}form{gap:8px}input{width:78px}}
