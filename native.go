@@ -356,6 +356,7 @@ func (c *channel) standby() {
 type message struct {
 	Op             string
 	Port           int
+	RepairVersion  string
 	Active, Stream bool
 	Wake           bool
 	Profile        string
@@ -444,6 +445,9 @@ func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
 		result := object{"ok": true, "stream": true}
 		if json.Unmarshal(raw, &m) != nil {
 			result = object{"ok": false, "error": "Invalid message."}
+		} else if m.Op == "checkSetup" || m.Op == "repairSetup" {
+			// A failed settings check must not deactivate the command stream.
+			result = checkSetup(cfg, m)
 		} else if m.Op == "launch" && c.wake.Load() {
 			c.active.Store(false)
 			launched, err := startPlayer(launchMusic)

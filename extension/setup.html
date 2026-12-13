@@ -13,7 +13,8 @@ header,.toggle,footer{display:flex;align-items:center;gap:12px}
 .mark{width:25px;color:var(--accent)}
 h1{font-size:20px;letter-spacing:-.045em;line-height:1.2;margin:0}
 #version{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-#status{font-size:13px;color:var(--dim);margin:12px 0 18px;overflow-wrap:anywhere;display:flex;align-items:baseline;gap:8px}
+.health{margin:10px 0 14px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+#status{font-size:13px;color:var(--dim);margin:0;overflow-wrap:anywhere;display:flex;align-items:baseline;gap:8px}
 #status:before{content:"";flex:none;width:7px;height:7px;background:var(--muted);border-radius:50%;align-self:flex-start;margin-top:6px}
 #status[data-state=live]:before{background:var(--live)}
 #status[data-state=error]{color:var(--warn)}
@@ -38,6 +39,14 @@ p{margin:10px 0 0}
 code{font:inherit;color:var(--dim);overflow-wrap:anywhere}
 footer{border-top:1px solid var(--line);padding-top:16px;justify-content:space-between}
 button{cursor:pointer;min-height:40px;padding:0 16px;border:0;border-radius:6px;font-weight:600;color:var(--base);background:var(--ink)}
+#check{flex:none;padding:0 10px;min-height:34px;font-size:12px;background:transparent;color:var(--ink);border:1px solid var(--off)}
+#check:hover{background:var(--field)}
+#diagnosis{margin:0 0 14px;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+#diagnosis:empty{display:none}
+#diagnosis[data-state=error]{color:var(--warn)}
+#diagnosis[data-state=live]{color:var(--live)}
+#repair{width:100%;margin:0 0 16px}
+#diagnosis:not(:empty) ~ form .connection:not(:focus-within) p{display:none}
 #reload{color:var(--dim);background:transparent;padding:0 6px;display:flex;align-items:center;gap:7px;font-size:13px}
 #reload:hover{background:var(--field);color:var(--ink)}
 #save{min-width:122px}
@@ -50,7 +59,12 @@ button:disabled{opacity:.6;cursor:wait}
 </style></head>
 <body><main>
 <header><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h1>Music Deck</h1><span id="version"></span></header>
+<div class="health">
 <p id="status" role="status">Checking the desktop connection…</p>
+<button type="button" id="check">Check setup</button>
+</div>
+<p id="diagnosis" role="status"></p>
+<button type="button" id="repair" hidden>Restore</button>
 <form id="setup">
 <div class="playback">
 <label class="toggle"><span><b>PhoneBox controls</b><small>Share playback and manage the queue from your phone.</small></span>

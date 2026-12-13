@@ -16,6 +16,8 @@ const {version}=require('../extension/manifest.json');
       window.chrome={
         runtime:{id:'test',getManifest:()=>({version}),sendMessage:async m=>{
           messages.push(m);
+          if(m.type==='checkSetup')return window.checkResult||{missing:'page and shortcut',repairVersion:'7'};
+          if(m.type==='repairSetup')return {ok:true};
           if(window.fail)return {error:'PhoneBox is unavailable.'};
           if(m.type==='reload')return {pending:true};
           return {};
@@ -34,9 +36,37 @@ const {version}=require('../extension/manifest.json');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
         document.querySelector('#save').getBoundingClientRect().bottom<=innerHeight));
     }
+    await page.setViewportSize({width:360,height:600});
+    await page.click('#check');
+    assert.equal(await page.textContent('#repair'),'Restore page and shortcut');
+    assert.equal(await page.evaluate(()=>messages.length),1);
+    assert.equal(await page.evaluate(()=>messages[0].type),'checkSetup');
+    for(const width of [320,360]){
+      await page.setViewportSize({width,height:600});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+        document.querySelector('#save').getBoundingClientRect().bottom<=innerHeight));
+    }
+    await page.evaluate(()=>storageChange({bridgeStatus:{newValue:'Standby'}},'session'));
+    assert.equal(await page.isVisible('#repair'),true);
+    if(process.env.SCREENSHOTS)await page.screenshot({path:'build/setup-restore.png'});
+    await page.click('#repair');
+    assert.equal(await page.isVisible('#repair'),false);
+    assert.match(await page.textContent('#diagnosis'),/Restored/);
+    assert.deepEqual(await page.evaluate(()=>messages.at(-1)),{type:'repairSetup',repairVersion:'7',port:8765});
+    await page.evaluate(()=>window.checkResult={error:'Close Settings and retry.'});
+    await page.click('#check');
+    assert.equal(await page.textContent('#diagnosis'),'Close Settings and retry.');
+    assert.equal(await page.isVisible('#repair'),false);
+    await page.evaluate(()=>window.checkResult={ok:true});
+    await page.click('#check');
+    assert.match(await page.textContent('#diagnosis'),/Desktop bridge connected/);
+    await page.evaluate(()=>messages.length=0);
     const launch=page.getByRole('switch',{name:/Launch on resume/});
     await launch.focus();await page.keyboard.press('Space');
     assert.equal(await launch.isChecked(),true);
+    assert.equal(await page.textContent('#diagnosis'),'');
+    await page.click('#check');
+    assert.match(await page.textContent('#diagnosis'),/Save changes/);
     await page.fill('#profile','Wrong');
     await page.click('#save');
     assert.equal(await page.evaluate(()=>messages.length),0);
@@ -59,6 +89,6 @@ const {version}=require('../extension/manifest.json');
     await page.click('#reload');
     assert.equal(await page.evaluate(()=>messages.at(-1).type),'reload');
     assert.deepEqual(errors,[]);
-    console.log('Popup passed sizing, keyboard, profile validation, save, disabled sharing, error and reload checks.');
+    console.log('Popup passed sizing, setup check, repair, keyboard, profile validation, save, disabled sharing, error and reload checks.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

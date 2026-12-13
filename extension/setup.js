@@ -4,13 +4,17 @@
   const port = document.querySelector('#port');
   const status = document.querySelector('#status');
   const save = document.querySelector('#save');
+  const reload = document.querySelector('#reload');
+  const check = document.querySelector('#check');
+  const repair = document.querySelector('#repair');
+  const diagnosis = document.querySelector('#diagnosis');
   function paint(value,state) {
     if(!value)return;
     status.textContent=value;
     status.setAttribute?.('data-state',state||(/^Connected\b/i.test(value)?'live':'idle'));
   }
   document.querySelector('#version').textContent='v'+chrome.runtime.getManifest().version;
-  document.querySelector('#reload').addEventListener('click',async()=>{
+  reload.addEventListener('click',async()=>{
     paint('Reconnecting Music Deck…');
     // A pre-0.8 worker cannot handle reload requests. The new popup can
     // still reload that worker directly after the files are installed.
@@ -24,12 +28,51 @@
   port.value = config.port ?? 8765;
   if (config.enabled !== false) paint((await chrome.storage.session.get('bridgeStatus')).bridgeStatus||'Waiting for the desktop bridge…');
   else paint('Sharing disabled.');
-  let dirty=false,saving=false;
+  let dirty=false,saving=false,checking=false,repairVersion,revision=0;
+  function resetCheck(){
+    revision++;
+    repairVersion=undefined;
+    repair.hidden=true;
+    diagnosis.textContent='';
+  }
+  function result(text,state='idle'){
+    diagnosis.textContent=text;
+    diagnosis.setAttribute('data-state',state);
+  }
+  async function inspect(restore){
+    if(checking||saving)return;
+    if(dirty){result('Save changes before checking setup.');return;}
+    const version=repairVersion;
+    resetCheck();
+    const current=revision;
+    checking=check.disabled=save.disabled=reload.disabled=true;
+    result(restore?'Restoring missing items…':'Checking the desktop bridge and PhoneBox…');
+    try{
+      const reply=await chrome.runtime.sendMessage({type:restore?'repairSetup':'checkSetup',port:port.valueAsNumber,repairVersion:version});
+      if(current!==revision)return;
+      if(reply?.ok){
+        result(restore?'Restored. The Music Deck page and shortcut are ready.':'Desktop bridge connected. PhoneBox has the Music Deck page and shortcut.','live');
+      }else if(reply?.missing&&reply.repairVersion){
+        result('Close PhoneBox Settings before restoring the missing '+reply.missing+'.');
+        repairVersion=reply.repairVersion;
+        repair.textContent='Restore '+reply.missing;
+        repair.hidden=false;
+      }else result(reply?.error||'Reload Music Deck and check again.','error');
+    }catch{
+      if(current===revision)result('Reload Music Deck and check again.','error');
+    }finally{
+      checking=check.disabled=save.disabled=reload.disabled=false;
+    }
+  }
+  check.addEventListener('click',()=>inspect(false));
+  repair.addEventListener('click',()=>inspect(true));
   form.addEventListener('input',()=>{
+    resetCheck();
     dirty=true;
     save.textContent='Save changes';
   });
   chrome.storage.onChanged.addListener((changes, area) => {
+    if(area==='local'&&(changes.port||changes.enabled))resetCheck();
     if (area === 'local' && changes.enabled) {
       config.enabled=changes.enabled.newValue;
       if(!dirty)enabled.checked=config.enabled===true;
@@ -40,7 +83,8 @@
   });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if(saving)return;
+    if(saving||checking)return;
+    resetCheck();
     saving=true;save.disabled=true;save.textContent='Saving…';
     const requested=enabled.checked;
     dirty=false;
