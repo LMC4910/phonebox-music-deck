@@ -29,7 +29,25 @@ var localHTTP = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func (a agent) request(method, path string, body []byte, version string) (object, string, error) {
+func (a agent) request(method, path string, body []byte, version string) (reply object, header string, failure error) {
+	start := time.Now()
+	status := 0
+	defer func() {
+		event := "phonebox.snapshot"
+		if path == "/api/settings" {
+			event = "phonebox.settings_read"
+			if method == "PUT" {
+				event = "phonebox.settings_write"
+			}
+		} else if strings.HasPrefix(path, "/api/run/") {
+			event = "phonebox.verify"
+		} else if method == "DELETE" {
+			event = "phonebox.clear"
+		} else if failure == nil {
+			return
+		}
+		logs.write(logEntry{Event: event, HTTP: status, Reason: failureReason(failure), Duration: time.Since(start).Milliseconds()})
+	}()
 	if a.port < 1024 || a.port > 65535 {
 		return nil, "", errors.New("invalid PhoneBox port")
 	}
@@ -48,6 +66,7 @@ func (a agent) request(method, path string, body []byte, version string) (object
 		return nil, "", fmt.Errorf("start PhoneBox on port %d and retry", a.port)
 	}
 	defer resp.Body.Close()
+	status = resp.StatusCode
 	if resp.StatusCode == 409 {
 		return nil, "", errors.New("PhoneBox settings changed. Close Settings and retry")
 	}

@@ -20,7 +20,36 @@
   function fillRange(input){
     input.parentElement?.style.setProperty('--pos',input.value+'%');
   }
-  function failed(text){
+  // A failed shortcut may never reach the computer. Keep only fixed categories
+  // and command IDs here, even if WebView storage isn't available.
+  const errorKey='musicDeck.playbackErrors';
+  let failures=[];
+  try{
+    const saved=JSON.parse(window.localStorage.getItem(errorKey));
+    if(Array.isArray(saved))failures=saved.slice(-100).filter(e=>Number.isSafeInteger(e?.time)&&e.time>0&&e.time<8640000000000000);
+  }catch{}
+  $('errorHistory').onclick=()=>{
+    $('errorText').textContent=failures.length?failures.slice().reverse().map(e=>
+      new Date(e.time).toISOString()+' · '+e.command+' · '+e.elapsedMs+' ms\n'+e.reason+' · '+(e.traceId||'revision '+e.revision)
+    ).join('\n\n'):'No recent command failures on this phone.';
+    $('errorDialog').showModal();
+  };
+  $('closeHistory').onclick=()=>$('errorDialog').close();
+  $('clearHistory').onclick=()=>{
+    failures=[];try{window.localStorage.removeItem(errorKey);}catch{}
+    $('errorDialog').close();
+  };
+  function failed(text,reason){
+    if(pending){
+      const {rev,op,arg}=MusicProtocol.unpack(pending.token);
+      const command=op===OP.PLAYBACK?(arg?'play':'pause'):Object.keys(OP).find(k=>OP[k]===op)?.toLowerCase();
+      const now=Date.now();
+      const sent=state.ack?.token===pending.token?state.ack.sent:null;
+      failures.push({time:now,command,revision:rev,reason,elapsedMs:Math.max(0,now-pending.start),
+        traceId:Number.isSafeInteger(sent)?rev+'-'+sent:undefined});
+      failures=failures.slice(-100);
+      try{window.localStorage.setItem(errorKey,JSON.stringify(failures));}catch{}
+    }
     pending=null;waiting.clear();message(text,true);
   }
   const button=(cls,txt,name,fn,disabled=false)=>{
@@ -57,13 +86,13 @@
     }
     const token=pack(wake?MusicProtocol.version():state.rev,op,arg);
     if(token===null)return;
-    pending={token,op,arg,until:Date.now()+(wake?16500:9000)};
+    pending={token,op,arg,start:Date.now(),until:Date.now()+(wake?16500:9000)};
     message(wake?'Starting YouTube Music…':'Sending to your PC…');
     try{
       Promise.resolve(api.run(SHORTCUT_ID,token)).then(result=>{
-        if(result===false && pending?.token===token){failed('PhoneBox refused the shortcut. Check its ID and numeric range.');paint();}
-      },()=>{if(pending?.token===token){failed('PhoneBox could not run the shortcut.');paint();}});
-    }catch{failed('PhoneBox could not run the shortcut.');}
+        if(result===false && pending?.token===token){failed('PhoneBox refused the shortcut. Check its ID and numeric range.','shortcut_refused');paint();}
+      },()=>{if(pending?.token===token){failed('PhoneBox could not run the shortcut.','shortcut_failed');paint();}});
+    }catch{failed('PhoneBox could not run the shortcut.','shortcut_failed');}
     paint();
   }
   function update(map){
@@ -95,10 +124,10 @@
     if(state.queuePage!==oldPage||state.queueOffset!==oldOffset){
       $('items').scrollTop=0;$('search').value='';
     }
-    if(pending&&pending.op!==OP.RESUME&&!available())failed('Player disconnected. Try again after reconnecting.');
+    if(pending&&pending.op!==OP.RESUME&&!available())failed('Player disconnected. Try again after reconnecting.','player_disconnected');
     if(pending&&state.ack?.token===pending.token){
       const {status,detail}=state.ack;
-      if(status!=='ok')failed(detail||'The PC did not apply the change.');
+      if(status!=='ok')failed(detail||'The PC did not apply the change.','command_rejected');
       else{
         pending=null;message('Updated on PC.');
         for(const [op,item] of waiting){
@@ -240,9 +269,9 @@
     const valid=fresh()&&state.state!=='offline', cap=state.cap??{}, live=available(), mode=valid?state.state:'offline';
     if(!valid){seekEngaged=false;volumeEngaged=false;}
     if(pending&&pending.op===OP.RESUME){
-      if(Date.now()>pending.until)failed('Unable to resume. Check Chrome, the profile and background start in Music Deck options.');
+      if(Date.now()>pending.until)failed('Unable to resume. Check Chrome, the profile and background start in Music Deck options.','resume_timeout');
       else if(mode==='starting'&&state.notice)message(state.notice);
-    }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.');
+    }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.','reply_timeout');
     const starting=pending?.op===OP.RESUME||mode==='starting'&&Date.now()-state.observedAt<15000;
     const blocked=!live||!!pending;
     const title=valid?state.track?.title:'';

@@ -27,6 +27,8 @@ You need a running PhoneBox Agent, a paired phone with the Custom HTML widget an
 
 **Start with the desktop bundle.** It contains the Chrome extension, native bridge and PhoneBox integration. Loading the extension alone skips the bridge registration and the Music Deck page.
 
+**Testing v1.1.0?** The [guided installer](docs/guide.md#guided-setup-in-v110) checks your computer and PhoneBox, walks you through Chrome approval and tests the connection. The public downloads below are still v1.0.0. Development builds are unsigned.
+
 ### Download the desktop bundle
 
 Choose one archive for your computer. Each includes x64 and ARM64 builds and selects the appropriate one automatically. You don't need Python, Go or a separate bridge download.
@@ -78,6 +80,8 @@ The build writes the archives and checksums to `dist/1.0.0/`. See [Contributing]
 The Chrome extension reads the player and queue from YouTube Music. Chrome Native Messaging connects the extension to a local Go process. The bridge sends playback snapshots to PhoneBox Agent on the loopback interface. Taps return through a numeric PhoneBox shortcut and a local socket. Each queue command includes the player revision so an old tap can be rejected after the queue changes.
 
 **Privacy.** The phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. Music Deck does not transmit audio or collect Google credentials. See [features and privacy](docs/guide.md#features-and-privacy).
+
+**Troubleshooting in the v1.1.0 preview.** Use **Download logs** in the Chrome popup and tap the **Music Deck** title on the phone to [trace a playback failure](docs/guide.md#troubleshooting-with-logs).
 
 ## Contributing
 

@@ -3,10 +3,13 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(initial=true){
   const calls=[],writes=[],ports=[];
   let tick,removed,tabs=[{id:17}],enabled=initial===null?undefined:initial,port=8765,reloads=0;
-  let unavailable=false,offset=0,onMessage;
+  let unavailable=false,offset=0,onMessage,deckLog=[];
   const timing={};
   const chrome={storage:{
-    local:{get:async()=>({enabled,port}),set:async config=>{enabled=config.enabled;port=config.port;}},session:{set:async()=>{}}
+    local:{get:async()=>({enabled,port,deckLog}),set:async config=>{
+      if(config.deckLog)deckLog=config.deckLog;
+      else {enabled=config.enabled;port=config.port;}
+    }},session:{set:async()=>{}}
   },tabs:{onRemoved:{addListener(fn){removed=fn;}},query:async()=>tabs,sendMessage:async(id,m)=>{
     if(unavailable)throw Error('Page is navigating');
     if(m.type==='apply')calls.push(m.token);
@@ -25,7 +28,8 @@ async function fixture(initial=true){
   for(const file of ['protocol','discovery','artwork','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await drain();
   const event={event:'command',token:ctx.MusicProtocol.pack(33,11),sent:Date.now()};
-  return {writes,calls,ports,event,tick,timing,reloads:()=>reloads,send:ports[0]?.receive,extra(){tabs.push({id:22});},
+  return {writes,calls,ports,event,tick,timing,logs:()=>deckLog,reloads:()=>reloads,send:ports[0]?.receive,extra(){tabs.push({id:22});},
+    media(code){onMessage({type:'mediaError',code},{id:'test',url:'https://music.youtube.com/',frameId:0,tab:{id:17}},()=>{});},
     setup(message,url=chrome.runtime.getURL('setup.html')){
       return new Promise(resolve=>{
         if(!onMessage({port:8765,...message},{id:'test',url},resolve))resolve(false);
@@ -34,6 +38,45 @@ async function fixture(initial=true){
     close(id){tabs=tabs.filter(t=>t.id!==id);removed(id);},disable(){enabled=false;},
     disconnect(value){unavailable=value;},advance(ms){offset+=ms;}};
 }
+test('each failed Play and each spontaneous media error has its own redacted trace',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  const token=33*16384+1024+1, start=Date.now();
+  f.timing.ack={token,status:'error',detail:'The play() request was interrupted by PRIVATE'};
+  for(const sent of [start,start+1]){
+    f.send({event:'command',token,sent});await drain();
+    assert.equal(f.writes.at(-1).commandSent,sent);
+    f.send({ok:true});await drain();
+    const entries=f.logs().filter(e=>e.traceId==='33-'+sent);
+    assert.deepEqual(entries.map(e=>e.event),['chrome.request','chrome.attempt','chrome.apply','chrome.result']);
+    assert.ok(entries.every(e=>e.command==='play'&&e.elapsedMs>=0));
+    assert.equal(entries.at(-1).reason,'play_interrupted');
+    assert.equal(entries.at(-1).step,'publish');
+  }
+  f.media(3);f.media(3);await drain();
+  const errors=f.logs().filter(e=>e.reason==='media_decode');
+  assert.equal(new Set(errors.map(e=>e.traceId)).size,2);
+  assert.doesNotMatch(JSON.stringify(f.logs()),/PRIVATE/);
+});
+test('diagnostics use the live connection, restrict export and keep redacted failures offline',async()=>{
+  const f=await fixture();
+  f.send({ok:true,stream:true});await drain();
+  assert.equal(await f.setup({type:'diagnostics'},'https://music.youtube.com/'),false);
+  const result=f.setup({type:'diagnostics'});await drain();
+  assert.equal(f.writes.at(-1).op,'diagnostics');
+  f.send({ok:true,entries:[{event:'bridge.start'}]});
+  assert.equal((await result).entries[0].event,'bridge.start');
+  assert.equal(f.ports.length,1);
+  const pending=f.tick();await drain();
+  f.send({ok:false,error:'start PhoneBox on port 9000, secret=do-not-store'});
+  await pending;await drain();
+  assert.ok(f.logs().some(e=>e.reason==='agent_unreachable'));
+  assert.doesNotMatch(JSON.stringify(f.logs()),/secret|9000|do-not-store/);
+  f.ports[0].lost();
+  assert.equal((await f.setup({type:'diagnostics'})).partial,true);
+  assert.equal(f.ports.length,1);
+  assert.equal((await fixture(false)).ports.length,0);
+});
 test('setup checks use the active host, preserve commands and restrict repair to the popup and saved port',async()=>{
   const f=await fixture();
   f.send({ok:true,stream:true});await drain();

@@ -185,7 +185,11 @@ func sanitize(s object) ([]byte, error) {
 		if ack["status"] == "ok" {
 			status = "ok"
 		}
-		out["ack"] = object{"token": int64(token), "status": status, "detail": clean(ack["detail"], 150)}
+		result := object{"token": int64(token), "status": status, "detail": clean(ack["detail"], 150)}
+		if sent, ok := ack["sent"].(int64); ok && sent > 0 {
+			result["sent"] = sent
+		}
+		out["ack"] = result
 	}
 	// PhoneBox limits each push to 64 KiB. Prefer controls and track metadata
 	// over images when a long multilingual queue approaches the limit.
@@ -219,24 +223,34 @@ func sendCommand(arg string) error {
 
 // Zero is reserved for a local installer notification. It cannot be sent by
 // the numeric PhoneBox shortcut, and can never trigger a cold launch.
-func sendLive(n int64) error {
+func sendLive(n int64) (err error) {
+	start := time.Now()
+	sent := start.UnixMilli()
+	if n != 0 {
+		defer func() {
+			entry := tracedCommand("command.sent", n, sent)
+			entry.Reason = failureReason(err)
+			entry.Duration = time.Since(start).Milliseconds()
+			logs.write(entry)
+		}()
+	}
 	address, e := os.ReadFile(endpointFile)
 	if e != nil || !endpointPattern.Match(address) {
 		if !isWake(n) {
 			return errors.New("bridge offline")
 		}
-		return coldStart(n, launchMusic)
+		return coldStartAt(n, launchMusic, sent)
 	}
 	conn, e := net.DialTimeout("unix", string(address), 300*time.Millisecond)
 	if e != nil {
 		if !isWake(n) {
 			return e
 		}
-		return coldStart(n, launchMusic)
+		return coldStartAt(n, launchMusic, sent)
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(time.Second))
-	e = binary.Write(conn, binary.LittleEndian, [2]int64{n, time.Now().UnixMilli()})
+	e = binary.Write(conn, binary.LittleEndian, [2]int64{n, sent})
 	if e != nil {
 		return e
 	}
@@ -357,6 +371,8 @@ type message struct {
 	Op             string
 	Port           int
 	RepairVersion  string
+	CommandSent    int64
+	CommandToken   int64
 	Active, Stream bool
 	Wake           bool
 	Profile        string
@@ -386,6 +402,9 @@ func (c *channel) handle(m message, installedPort int) error {
 		c.active.Store(false)
 	}
 	if m.State != nil {
+		if ack := obj(m.State["ack"]); m.Op == "publish" && ack != nil && (m.CommandToken == 0 || ack["token"] == float64(m.CommandToken)) {
+			ack["sent"] = m.CommandSent
+		}
 		payload, e := sanitize(m.State)
 		if e != nil {
 			return e
@@ -430,6 +449,7 @@ func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
 		return e
 	}
 	defer closeListener()
+	lastState := ""
 	for {
 		var size uint32
 		if e = binary.Read(in, binary.LittleEndian, &size); e == io.EOF {
@@ -442,15 +462,35 @@ func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
 			return e
 		}
 		var m message
-		result := object{"ok": true, "stream": true}
+		result := object{"ok": true, "stream": true, "desktopVersion": desktopVersion}
 		if json.Unmarshal(raw, &m) != nil {
 			result = object{"ok": false, "error": "Invalid message."}
+			logs.write(logEntry{Event: "bridge.invalid_message"})
+		} else if m.Op == "diagnostics" {
+			entries, err := logs.read()
+			if err != nil {
+				result = object{"ok": false, "error": "Desktop logs unavailable."}
+			} else {
+				result = object{"ok": true, "entries": entries}
+			}
 		} else if m.Op == "checkSetup" || m.Op == "repairSetup" {
 			// A failed settings check must not deactivate the command stream.
 			result = checkSetup(cfg, m)
+			entry := logEntry{Event: "bridge." + m.Op}
+			if result["missing"] != nil {
+				entry.Reason = "missing_entries"
+			} else if msg := str(result["error"]); msg != "" {
+				entry.Reason = reasonFor(msg)
+			}
+			logs.write(entry)
 		} else if m.Op == "launch" && c.wake.Load() {
 			c.active.Store(false)
+			start := time.Now()
 			launched, err := startPlayer(launchMusic)
+			entry := tracedCommand("player.launch", m.CommandToken, m.CommandSent)
+			entry.Reason = failureReason(err)
+			entry.Duration = time.Since(start).Milliseconds()
+			logs.write(entry)
 			result["launched"] = launched && err == nil
 			if err != nil {
 				result["ok"] = false
@@ -458,12 +498,37 @@ func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
 			}
 		} else if err := c.handle(m, cfg.Port); err != nil {
 			c.active.Store(false)
+			entry := tracedCommand("bridge.request", m.CommandToken, m.CommandSent)
+			entry.Reason = failureReason(err)
+			logs.write(entry)
 			result = object{"ok": false, "error": err.Error()}
 		} else if m.Op == "setup" {
 			continue
 		} else if m.Op == "exchange" && c.wake.Load() {
 			if wake := consumeLaunch(); wake != nil {
 				result["resume"] = wake
+			}
+		}
+		if (m.Op == "exchange" || m.Op == "publish") && m.State != nil && result["ok"] == true {
+			// These values have passed sanitize. Exclude track metadata and
+			// repeated heartbeats, including repeated command acknowledgments.
+			if state := str(m.State["state"]); state != lastState {
+				lastState = state
+				logs.write(logEntry{Event: "player." + state})
+			}
+			if m.Op == "publish" {
+				ack := obj(m.State["ack"])
+				if token, ok := ack["token"].(float64); ok && validToken(int64(token)) && (m.CommandToken == 0 || token == float64(m.CommandToken)) {
+					entry := tracedCommand("command.result", int64(token), m.CommandSent)
+					if ack["status"] != "ok" {
+						entry.Reason = reasonFor(str(ack["detail"]))
+					}
+					logs.write(entry)
+				} else if validToken(m.CommandToken) {
+					entry := tracedCommand("command.result", m.CommandToken, m.CommandSent)
+					entry.Reason = "no_reply"
+					logs.write(entry)
+				}
 			}
 		}
 		if e = c.write(result); e != nil {

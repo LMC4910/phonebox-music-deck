@@ -154,10 +154,16 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
  .brand{gap:4px}.state{gap:4px}#badge:before{margin-right:4px}.mark{width:18px}
  .rowbutton{min-width:36px}.now-tag{max-width:84px}.current .label{padding-right:90px}
 }
+#errorHistory{color:inherit;font:inherit}
+#errorDialog{width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
+#errorDialog::backdrop{background:#0009}
+#errorDialog div{display:flex;justify-content:space-between;align-items:center}
+#errorDialog button{color:#ff92a9;font-size:14px;min-height:36px}
+#errorText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:12px;max-height:47vh;overflow:auto}
 </style></head>
 <body><main>
 <header>
-  <div class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="wordmark">Music Deck <span id="demoLabel" hidden>/ DEMO</span></span></div>
+  <button type="button" class="brand" id="errorHistory" title="Recent command errors" aria-label="Music Deck error history"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="wordmark">Music Deck <span id="demoLabel" hidden>/ DEMO</span></span></button>
   <div class="state"><span id="connection"></span><span id="badge">Offline</span></div>
 </header>
 <div class="deck">
@@ -189,6 +195,11 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
 </div>
 </main>
+<dialog id="errorDialog" aria-labelledby="historyTitle">
+<div><strong id="historyTitle">Recent command errors</strong><button type="button" id="closeHistory">Close</button></div>
+<pre id="errorText"></pre>
+<button type="button" id="clearHistory">Clear history on this phone</button>
+</dialog>
 <template id="nextIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h7"/><path d="m15 11 7 5-7 5z" fill="currentColor" stroke="none"/></svg></template>
 <template id="currentIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v8m5-14v14m5-11v11m5-6v6"/></svg></template>
 <script>// Shared by the widget, content script and tests. No access to browser or Node globals.
@@ -236,7 +247,36 @@ globalThis.MusicProtocol = (() => {
   function fillRange(input){
     input.parentElement?.style.setProperty('--pos',input.value+'%');
   }
-  function failed(text){
+  // A failed shortcut may never reach the computer. Keep only fixed categories
+  // and command IDs here, even if WebView storage isn't available.
+  const errorKey='musicDeck.playbackErrors';
+  let failures=[];
+  try{
+    const saved=JSON.parse(window.localStorage.getItem(errorKey));
+    if(Array.isArray(saved))failures=saved.slice(-100).filter(e=>Number.isSafeInteger(e?.time)&&e.time>0&&e.time<8640000000000000);
+  }catch{}
+  $('errorHistory').onclick=()=>{
+    $('errorText').textContent=failures.length?failures.slice().reverse().map(e=>
+      new Date(e.time).toISOString()+' · '+e.command+' · '+e.elapsedMs+' ms\n'+e.reason+' · '+(e.traceId||'revision '+e.revision)
+    ).join('\n\n'):'No recent command failures on this phone.';
+    $('errorDialog').showModal();
+  };
+  $('closeHistory').onclick=()=>$('errorDialog').close();
+  $('clearHistory').onclick=()=>{
+    failures=[];try{window.localStorage.removeItem(errorKey);}catch{}
+    $('errorDialog').close();
+  };
+  function failed(text,reason){
+    if(pending){
+      const {rev,op,arg}=MusicProtocol.unpack(pending.token);
+      const command=op===OP.PLAYBACK?(arg?'play':'pause'):Object.keys(OP).find(k=>OP[k]===op)?.toLowerCase();
+      const now=Date.now();
+      const sent=state.ack?.token===pending.token?state.ack.sent:null;
+      failures.push({time:now,command,revision:rev,reason,elapsedMs:Math.max(0,now-pending.start),
+        traceId:Number.isSafeInteger(sent)?rev+'-'+sent:undefined});
+      failures=failures.slice(-100);
+      try{window.localStorage.setItem(errorKey,JSON.stringify(failures));}catch{}
+    }
     pending=null;waiting.clear();message(text,true);
   }
   const button=(cls,txt,name,fn,disabled=false)=>{
@@ -273,13 +313,13 @@ globalThis.MusicProtocol = (() => {
     }
     const token=pack(wake?MusicProtocol.version():state.rev,op,arg);
     if(token===null)return;
-    pending={token,op,arg,until:Date.now()+(wake?16500:9000)};
+    pending={token,op,arg,start:Date.now(),until:Date.now()+(wake?16500:9000)};
     message(wake?'Starting YouTube Music…':'Sending to your PC…');
     try{
       Promise.resolve(api.run(SHORTCUT_ID,token)).then(result=>{
-        if(result===false && pending?.token===token){failed('PhoneBox refused the shortcut. Check its ID and numeric range.');paint();}
-      },()=>{if(pending?.token===token){failed('PhoneBox could not run the shortcut.');paint();}});
-    }catch{failed('PhoneBox could not run the shortcut.');}
+        if(result===false && pending?.token===token){failed('PhoneBox refused the shortcut. Check its ID and numeric range.','shortcut_refused');paint();}
+      },()=>{if(pending?.token===token){failed('PhoneBox could not run the shortcut.','shortcut_failed');paint();}});
+    }catch{failed('PhoneBox could not run the shortcut.','shortcut_failed');}
     paint();
   }
   function update(map){
@@ -311,10 +351,10 @@ globalThis.MusicProtocol = (() => {
     if(state.queuePage!==oldPage||state.queueOffset!==oldOffset){
       $('items').scrollTop=0;$('search').value='';
     }
-    if(pending&&pending.op!==OP.RESUME&&!available())failed('Player disconnected. Try again after reconnecting.');
+    if(pending&&pending.op!==OP.RESUME&&!available())failed('Player disconnected. Try again after reconnecting.','player_disconnected');
     if(pending&&state.ack?.token===pending.token){
       const {status,detail}=state.ack;
-      if(status!=='ok')failed(detail||'The PC did not apply the change.');
+      if(status!=='ok')failed(detail||'The PC did not apply the change.','command_rejected');
       else{
         pending=null;message('Updated on PC.');
         for(const [op,item] of waiting){
@@ -456,9 +496,9 @@ globalThis.MusicProtocol = (() => {
     const valid=fresh()&&state.state!=='offline', cap=state.cap??{}, live=available(), mode=valid?state.state:'offline';
     if(!valid){seekEngaged=false;volumeEngaged=false;}
     if(pending&&pending.op===OP.RESUME){
-      if(Date.now()>pending.until)failed('Unable to resume. Check Chrome, the profile and background start in Music Deck options.');
+      if(Date.now()>pending.until)failed('Unable to resume. Check Chrome, the profile and background start in Music Deck options.','resume_timeout');
       else if(mode==='starting'&&state.notice)message(state.notice);
-    }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.');
+    }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.','reply_timeout');
     const starting=pending?.op===OP.RESUME||mode==='starting'&&Date.now()-state.observedAt<15000;
     const blocked=!live||!!pending;
     const title=valid?state.track?.title:'';

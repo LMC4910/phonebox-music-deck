@@ -16,6 +16,10 @@ const {version}=require('../extension/manifest.json');
       window.chrome={
         runtime:{id:'test',getManifest:()=>({version}),sendMessage:async m=>{
           messages.push(m);
+          if(m.type==='diagnostics'){
+            if(window.offline)throw Error('Disconnected');
+            return {entries:[{time:'2026-01-01T00:00:00.000Z',event:'bridge.start'}]};
+          }
           if(m.type==='checkSetup')return window.checkResult||{missing:'page and shortcut',repairVersion:'7'};
           if(m.type==='repairSetup')return {ok:true};
           if(window.fail)return {error:'PhoneBox is unavailable.'};
@@ -23,7 +27,8 @@ const {version}=require('../extension/manifest.json');
           return {};
         }},
         storage:{
-          local:{get:async()=>({enabled:true,port:8765,launch:false})},
+          local:{get:async()=>({enabled:true,port:8765,launch:false,autoUpdates:false,
+            deckLog:[{time:'2026-01-01T00:00:01.000Z',event:'chrome.apply'}]}),set:async()=>{}},
           session:{get:async()=>({bridgeStatus:'Connected to PhoneBox · Live commands · 30 of 30 covers found, 30 prepared'})},
           onChanged:{addListener(fn){window.storageChange=fn;}}
         }
@@ -31,21 +36,26 @@ const {version}=require('../extension/manifest.json');
     },version);
     await page.goto(pathToFileURL(path.resolve('extension/setup.html')).href);
     assert.equal(await page.textContent('#version'),'v'+version);
-    for(const width of [360,320,800]){
+    await page.route('https://api.github.com/**',r=>r.fulfill({json:{tag_name:'v9.1.0'},headers:{'Access-Control-Allow-Origin':'*'}}));
+    await page.click('#version');
+    await page.click('#autoUpdates');
+    await page.getByText('Update to v9.1.0').waitFor({timeout:3000});
+    await page.click('#autoUpdates');
+    await page.click('#version');
+    assert.equal(await page.isVisible('#updates'),false);
+    async function checkBounds(width){
       await page.setViewportSize({width,height:600});
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
-        document.querySelector('#save').getBoundingClientRect().bottom<=innerHeight));
+      const bounds=await page.evaluate(()=>({width:document.documentElement.scrollWidth,
+        bottom:document.querySelector('#save').getBoundingClientRect().bottom}));
+      assert.ok(bounds.width<=width&&bounds.bottom<=600,`Popup at ${width}px: ${JSON.stringify(bounds)}`);
     }
+    for(const width of [360,320,800])await checkBounds(width);
     await page.setViewportSize({width:360,height:600});
     await page.click('#check');
     assert.equal(await page.textContent('#repair'),'Restore page and shortcut');
     assert.equal(await page.evaluate(()=>messages.length),1);
     assert.equal(await page.evaluate(()=>messages[0].type),'checkSetup');
-    for(const width of [320,360]){
-      await page.setViewportSize({width,height:600});
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
-        document.querySelector('#save').getBoundingClientRect().bottom<=innerHeight));
-    }
+    for(const width of [320,360])await checkBounds(width);
     await page.evaluate(()=>storageChange({bridgeStatus:{newValue:'Standby'}},'session'));
     assert.equal(await page.isVisible('#repair'),true);
     if(process.env.SCREENSHOTS)await page.screenshot({path:'build/setup-restore.png'});
@@ -86,6 +96,17 @@ const {version}=require('../extension/manifest.json');
     assert.equal(await page.textContent('#status'),'PhoneBox is unavailable.');
     assert.equal(await page.getAttribute('#status','data-state'),'error');
     await page.evaluate(()=>window.fail=false);
+    for(const offline of [false,true]){
+      await page.evaluate(value=>window.offline=value,offline);
+      const pending=page.waitForEvent('download',{timeout:5000});
+      await page.getByRole('button',{name:'Download logs'}).click();
+      const download=await pending;
+      assert.match(download.suggestedFilename(),/^music-deck-.+\.jsonl$/);
+      const data=require('node:fs').readFileSync(await download.path(),'utf8');
+      const events=data.trim().split('\n').map(line=>JSON.parse(line).event);
+      assert.deepEqual(events,offline?['chrome.apply']:['bridge.start','chrome.apply']);
+      assert.doesNotMatch(data,/8765|Profile 1/);
+    }
     await page.click('#reload');
     assert.equal(await page.evaluate(()=>messages.at(-1).type),'reload');
     assert.deepEqual(errors,[]);

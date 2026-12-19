@@ -13,6 +13,7 @@ node_modules/
 *.exe
 *.test
 *.log
+*.jsonl
 .DS_Store
 Thumbs.db
 *.spec
