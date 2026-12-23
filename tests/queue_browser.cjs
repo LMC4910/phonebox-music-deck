@@ -123,7 +123,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
       }
     });
     await run('globalThis.chrome={runtime:{id:"fixture",onMessage:{addListener(){}},sendMessage:async()=>{}}};'+
-      'globalThis.createMusicProvider=()=>provider;'+script('content'));
+      'globalThis.createMusicProvider=()=>provider;'+script('player-adapters')+'\n'+script('content'));
     const tap=await run('MusicProtocol.pack(provider.capture().rev,MusicProtocol.OP.SELECT,18)');
     await page.locator('#local').click();
     assert.equal((await run('provider.perform('+tap+')')).ack.status,'error');
