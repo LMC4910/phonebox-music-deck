@@ -118,6 +118,47 @@ async function checkSleep(config,tabs,tab){
   lastSent=0;
 }
 chrome.alarms?.onAlarm.addListener(alarm=>{if(alarm.name===SLEEP_ALARM){rescan=true;void tick();}});
+// Default-off recent songs are session-only, scoped to one configured
+// profile. Persist no timestamps or background listening data.
+let recentLoaded=false,recentEnabled=false,recentProfile='',recent=[],recentRev=MusicProtocol.version();
+let recentWrites=Promise.resolve(),recentEpoch=0;
+const videoId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{11}$/.test(value);
+async function configureRecent(config){
+  const enabled=config.enabled===true&&config.recentHistory===true,profile=config.profile||'';
+  if(recentLoaded&&enabled===recentEnabled&&profile===recentProfile)return;
+  const first=!recentLoaded,generation=++recentEpoch;recentLoaded=true;recentEnabled=enabled;recentProfile=profile;
+  recent=[];recentRev=MusicProtocol.version();
+  if(!chrome.storage.session.get||!chrome.storage.session.set)return;
+  if(first&&enabled){
+    try{
+      const {recentSongs}=await chrome.storage.session.get('recentSongs');
+      if(generation!==recentEpoch)return;
+      if(recentSongs?.profile===profile&&Array.isArray(recentSongs.rows))
+        recent=recentSongs.rows.filter(r=>videoId(r?.video)&&typeof r.title==='string'&&typeof r.artist==='string').slice(0,12)
+          .map(r=>({video:r.video,title:MusicProtocol.clean(r.title),artist:MusicProtocol.clean(r.artist)})).filter(r=>r.title);
+    }catch{}
+  }
+  await saveRecent();
+}
+function saveRecent(){
+  const value=recentEnabled?{profile:recentProfile,rows:recent.map(r=>({...r}))}:null;
+  recentWrites=recentWrites.catch(()=>{}).then(()=>chrome.storage.session.set({recentSongs:value})).catch(()=>{});
+  return recentWrites;
+}
+async function rememberRecent(sample,tab){
+  if(!recentEnabled||!Number.isInteger(tab)||musicTabs.size!==1||sample.playback!=='playing'||sample.clockSource==='pending'||
+     !Number.isFinite(sample.position)||sample.position<2||!videoId(sample.currentVideo)||!sample.track?.title)return;
+  if(recent[0]?.video===sample.currentVideo)return;
+  const row={video:sample.currentVideo,title:MusicProtocol.clean(sample.track.title),artist:MusicProtocol.clean(sample.track.artist)};
+  if(!row.title)return;
+  recent=[row,...recent.filter(r=>r.video!==row.video)].slice(0,12);
+  recentRev=MusicProtocol.version();await saveRecent();
+}
+function recentView(sample,tab){
+  const supported=recentEnabled&&Number.isInteger(tab)&&musicTabs.size===1;
+  return {...sample,cap:{...sample.cap,recent:supported},
+    recentRev:supported?recentRev:0,recentTracks:supported?recent.map(({title,artist})=>({title,artist})):[]};
+}
 let missingSince=null;
 let lastClock=null;
 // Slow failed background exchanges, not live commands or manual setup checks.
@@ -329,11 +370,11 @@ async function discover(tabs){
 }
 async function publish(sample,port,tabId){
   const op=MusicProtocol.unpack(sample.ack?.token)?.op;
-  if(op===MusicProtocol.OP.PLAYER&&MusicProtocol.unpack(sample.ack?.token).arg<16||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0&&MusicProtocol.unpack(sample.ack?.token).arg<=8))
+  if(op===MusicProtocol.OP.PLAYER&&(MusicProtocol.unpack(sample.ack?.token).arg<16||MusicProtocol.unpack(sample.ack?.token).arg>=30)||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0&&MusicProtocol.unpack(sample.ack?.token).arg<=8))
     controllerAck={ack:sample.ack,until:Date.now()+17000};
   MusicArtwork.fillMissing(tabId,sample);
   if(activeTrace)activeTrace.step='publish';
-  const reply=await native({op:'publish',port,state:MusicArtwork.project(timerState(sample,tabId)),commandSent:activeTrace?.sent,commandToken:activeTrace?.token});
+  const reply=await native({op:'publish',port,state:MusicArtwork.project(recentView(timerState(sample,tabId),tabId)),commandSent:activeTrace?.sent,commandToken:activeTrace?.token});
   if(!reply?.ok)throw Error(reply?.error||'Could not return command result.');
   if(activeTrace&&sample.ack?.token===activeTrace.token)
     trace('result',sample.ack.status==='ok'?null:failureCode(sample.ack.detail),activeTrace.token);
@@ -392,6 +433,47 @@ async function dispatchSearch(token,target,sent){
   if(source!==target||epoch!==tabGeneration)return;
   await acknowledge(updated?.schema===2?'complete':'error',r.tag,undefined,updated?.schema===2?updated:sample);
 }
+async function replayRecent(token,target,sent,cmd,live,config){
+  const index=cmd.arg-30,record=recent[index],identity=target.tabId;
+  if(!recentEnabled||config.recentHistory!==true||cmd.rev!==recentRev||!record||!videoId(record.video)||
+     live.length!==1||live[0].id!==identity||!chrome.tabs.update)return;
+  const current=await discover(live);
+  if(current?.id!==identity||current.sample.localActionAt>sent)return;
+  const original=link,deadline=sent+15000;
+  const allowed=async()=>{
+    const c=await chrome.storage.local.get(['enabled','port','profile','recentHistory']);
+    return link===original&&source===target&&recentEnabled&&c.enabled===true&&c.recentHistory===true&&
+      checkedPort(c.port)===target.port&&(c.profile||'')===recentProfile&&Date.now()<deadline;
+  };
+  let sample=current.sample,attempted=false,previous=null;
+  try{
+    if(!await allowed())return;
+    // Explicit phone confirmation opens the exact locally recorded video in
+    // the current tab only. No URL or identifier from the panel is trusted.
+    await chrome.tabs.update(identity,{url:MUSIC+'watch?v='+record.video});
+    while(await allowed()){
+      const tabs=await tabsNow();
+      if(tabs.length!==1||tabs[0].id!==identity)return;
+      const found=await discover(tabs);sample=found?.sample||sample;
+      if(sample.localActionAt>sent)return;
+      if(found?.sample.currentVideo===record.video&&sample.clockSource!=='pending'&&
+        (current.sample.currentVideo!==record.video||sample.trackSerial!==current.sample.trackSerial||sample.rev!==current.sample.rev&&sample.position<=2)){
+        if(sample.playback==='playing'&&Number.isFinite(sample.position)){
+          if(previous!==null&&sample.position>previous+.1){
+            await publish({...sample,ack:{token,status:'ok',detail:'Playing'}},target.port,identity);return;
+          }
+          previous=sample.position;
+        }else if(sample.playback==='paused'&&!attempted&&sample.cap?.play===true){
+          attempted=true;
+          await Promise.race([applyTo(identity,MusicProtocol.pack(sample.rev,MusicProtocol.OP.PLAYBACK,1)),sleep(3000)]);
+        }
+      }
+      await sleep(300);
+    }
+  }catch{}
+  const latest=await chrome.storage.local.get(['enabled','port','profile','recentHistory']);
+  if(link===original&&source===target&&recentEnabled&&latest.enabled===true&&latest.recentHistory===true&&checkedPort(latest.port)===target.port&&(latest.profile||'')===recentProfile)await publish({...sample,ack:{token,status:'error',detail:'Playback not confirmed. Check YouTube Music on your PC.'}},target.port,identity);
+}
 async function dispatch(token,target,sent=Date.now()){
   const cmd=MusicProtocol.unpack(token);
   if(!cmd||!target)return;
@@ -401,10 +483,11 @@ async function dispatch(token,target,sent=Date.now()){
   const live=await tabsNow();
   if(tabKey(live)!==target.key)return trace('discard','players_changed',token);
   const current=live.length>1?await discover(live):null;
-  const config=await chrome.storage.local.get(['enabled','port','profile']);
+  const config=await chrome.storage.local.get(['enabled','port','profile','recentHistory']);
   const age=Date.now()-sent;
   if(config.enabled!==true||checkedPort(config.port)!==target.port||age< -50||age>=7000||!link)
     return trace('discard',age< -50||age>=7000?'expired':'connection_changed',token);
+  if(cmd.op===MusicProtocol.OP.PLAYER&&cmd.arg>=30)return replayRecent(token,target,sent,cmd,live,config);
   if(cmd.op===MusicProtocol.OP.PLAYER&&cmd.arg<16){
     if(!current?.choices||cmd.rev!==current.sample.rev)return trace('discard','stale_player',token);
     const player=MusicPlayers.select(current,cmd.arg);
@@ -648,7 +731,10 @@ async function tick(){
       return;
     }
     const epoch=checkpointGeneration;
-    const config=await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','resumeCheckpoint']);
+    const config=await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','resumeCheckpoint','recentHistory']);
+    if(epoch!==checkpointGeneration)return;
+    await configureRecent(config);
+    if(epoch!==checkpointGeneration)return;
     if(config.enabled!==true){if(sleepRecord)await setSleep(null);return;}
     if(retryWaiting()&&!sleepRecord)return;
     const port=checkedPort(config.port);
@@ -673,9 +759,12 @@ async function tick(){
     if(searchAck&&source?.tabId===tab?.id)sample.searchTransfer=searchAck.value;
     if(controllerAck?.until>Date.now())sample.ack=controllerAck.ack;
     if(sample.signedOut&&!sample.track?.title)sample.notice='Sign in to YouTube Music on your computer.';
+    if(epoch!==checkpointGeneration)return;
+    await rememberRecent(sample,tab?.id);
+    if(epoch!==checkpointGeneration)return;
     MusicArtwork.fillMissing(tab?.id,sample);
-    const rendered=MusicArtwork.project(timerState(sample,tab?.id));
-    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline,sample.searchTransfer,sample.catalog,sample.lyricsOpen,sample.lyricLine]);
+    const rendered=MusicArtwork.project(recentView(timerState(sample,tab?.id),tab?.id));
+    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline,sample.searchTransfer,sample.catalog,sample.lyricsOpen,sample.lyricLine,rendered.recentRev]);
     const moving=sample.playback==='playing'||sample.playback==='buffering';
     // Send seeks and restarts promptly even if the same song repeats.
     const jumped=moving&&lastClock&&Math.abs(sample.position-lastClock.position-
@@ -736,14 +825,15 @@ async function configure(message) {
   checkpointGeneration++;searchSession=null;searchAck=null;
   await checkpointWrites;
   if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port||(old.profile||'')!==profile)){
+    await configureRecent({enabled:false,profile});
     await chrome.storage.local.set({enabled:false});await stop(old.port);
     if(chrome.alarms)await setSleep(null);
   }
   if(!message.enabled||(old.profile||'')!==profile)await clearAffinity();
   const recover=message.enabled===true&&message.launch!==false&&message.restorePosition===true;
-  const settings={enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile,restorePosition:recover};
+  const settings={enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile,restorePosition:recover,recentHistory:message.enabled===true&&message.recentHistory===true};
   if(!recover||(old.profile||'')!==profile||old.restorePosition!==true)settings.resumeCheckpoint=null;
-  await chrome.storage.local.set(settings);
+  await chrome.storage.local.set(settings);await configureRecent(settings);
   trace(message.enabled===true?'controls.enabled':'controls.disabled');
   if(message.enabled===true){resetRetry();start();}
   return {};
@@ -826,7 +916,7 @@ async function initialize(){
     await chrome.storage.local.set({resumeCheckpoint:null});
   if(enabled===true){await restoreAffinity();start();return;}
   if(chrome.alarms)await setSleep(null).catch(()=>{});
-  if(enabled!==undefined){await clearAffinity();return;}
+  if(enabled!==undefined){await clearAffinity();await configureRecent(config);return;}
   try{
     const setup=await native({op:'setup'});
     if(setup?.installed===true&&setup.ok&&checkedPort(setup.port)===setup.port){

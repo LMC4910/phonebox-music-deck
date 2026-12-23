@@ -48,9 +48,9 @@
     const answer=await chrome.runtime.sendMessage({type:'reload'}).catch(()=>null);
     if(!answer?.pending&&chrome.runtime?.id)chrome.runtime.reload();
   });
-  const launch=document.querySelector('#launch'),profile=document.querySelector('#profile'),restorePosition=document.querySelector('#restorePosition');
-  const config = await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition']);
-  launch.checked=config.launch!==false;profile.value=config.profile||'';restorePosition.checked=config.restorePosition===true;
+  const launch=document.querySelector('#launch'),profile=document.querySelector('#profile'),restorePosition=document.querySelector('#restorePosition'),recentHistory=document.querySelector('#recentHistory');
+  const config = await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','recentHistory']);
+  launch.checked=config.launch!==false;profile.value=config.profile||'';restorePosition.checked=config.restorePosition===true;if(recentHistory)recentHistory.checked=config.recentHistory===true;
   enabled.checked = config.enabled === true;
   port.value = config.port ?? 8765;
   if (config.enabled !== false) paint((await chrome.storage.session.get('bridgeStatus')).bridgeStatus||'Waiting for the desktop bridge…');
@@ -116,10 +116,10 @@
     const requested=enabled.checked;
     dirty=false;
     try {
-      const r = await chrome.runtime.sendMessage({type:'configure', enabled:enabled.checked, port:port.valueAsNumber,launch:launch.checked,profile:profile.value.trim(),restorePosition:enabled.checked&&launch.checked&&restorePosition.checked});
+      const r = await chrome.runtime.sendMessage({type:'configure', enabled:enabled.checked, port:port.valueAsNumber,launch:launch.checked,profile:profile.value.trim(),restorePosition:enabled.checked&&launch.checked&&restorePosition.checked,recentHistory:enabled.checked&&recentHistory?.checked===true});
       if(r.error){dirty=true;paint(r.error,'error');return;}
       config.enabled=requested;
-      if(!requested||!launch.checked)restorePosition.checked=false;
+      if(!requested||!launch.checked)restorePosition.checked=false;if(!requested&&recentHistory)recentHistory.checked=false;
       paint(r.note || (requested ? ((await chrome.storage.session.get('bridgeStatus')).bridgeStatus || 'Waiting for the desktop bridge…') : 'Sharing disabled.'));
     } catch { dirty=true;paint('Could not save the settings.','error'); }
     finally{saving=false;save.disabled=false;save.textContent=dirty?'Save changes':'Saved';}

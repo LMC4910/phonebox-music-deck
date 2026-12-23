@@ -313,7 +313,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     // Exact queue entry is an internal checkpoint identity, never a panel field.
     const recoveryIdentity=model?.order==='player'&&!model.ad&&model.video&&model.entry&&selected?.videoId===model.video&&
       selected.entryId===model.entry&&all.filter(r=>r.entryId===model.entry).length===1?{video:model.video,entry:model.entry}:null;
-    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,liked:like?.status==='LIKE',lyricsOpen:lyrics.open,lyricLine:lyrics.line,catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!selected,open:!!r.link})),
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,currentVideo:identified?model.video:null,liked:like?.status==='LIKE',lyricsOpen:lyrics.open,lyricLine:lyrics.line,catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!selected,open:!!r.link})),
       hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
       queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
       queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
