@@ -13,6 +13,8 @@ const {version}=require('../extension/manifest.json');
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(version=>{
       window.messages=[];
+      const local={enabled:true,port:8765,launch:false,autoUpdates:false,
+        deckLog:[{time:'2026-01-01T00:00:01.000Z',event:'chrome.apply'}]};
       window.chrome={
         runtime:{id:'test',getManifest:()=>({version}),sendMessage:async m=>{
           messages.push(m);
@@ -27,8 +29,7 @@ const {version}=require('../extension/manifest.json');
           return {};
         }},
         storage:{
-          local:{get:async()=>({enabled:true,port:8765,launch:false,autoUpdates:false,
-            deckLog:[{time:'2026-01-01T00:00:01.000Z',event:'chrome.apply'}]}),set:async()=>{}},
+          local:{get:async()=>local,set:async value=>Object.assign(local,value)},
           session:{get:async()=>({bridgeStatus:'Connected to PhoneBox · Live commands · 30 of 30 covers found, 30 prepared'})},
           onChanged:{addListener(fn){window.storageChange=fn;}}
         }
@@ -36,11 +37,22 @@ const {version}=require('../extension/manifest.json');
     },version);
     await page.goto(pathToFileURL(path.resolve('extension/setup.html')).href);
     assert.equal(await page.textContent('#version'),'v'+version);
-    await page.route('https://api.github.com/**',r=>r.fulfill({json:{tag_name:'v9.1.0'},headers:{'Access-Control-Allow-Origin':'*'}}));
+    let updateRequests=0;
+    await page.route('https://api.github.com/**',r=>{updateRequests++;return r.fulfill({json:[{tag_name:'v9.1.0',draft:false,prerelease:false},{tag_name:'community-v9.2.0',draft:false,prerelease:true}],headers:{'Access-Control-Allow-Origin':'*'}});});
     await page.click('#version');
     await page.click('#autoUpdates');
     await page.getByText('Update to v9.1.0').waitFor({timeout:3000});
+    assert.equal(await page.isChecked('#communityUpdates'),false);
+    assert.match(await page.getAttribute('#release','href'),/releases\/tag\/v9.1.0$/);
+    await page.click('#communityUpdates');
+    await page.getByText('Update to v9.2.0').waitFor({timeout:3000});
+    assert.match(await page.textContent('#updateStatus'),/unsigned, Windows x64/);
+    assert.match(await page.getAttribute('#release','href'),/releases\/tag\/community-v9.2.0$/);
+    assert.equal(updateRequests,1);
+    await page.click('#communityUpdates');
+    await page.getByText('Update to v9.1.0').waitFor({timeout:3000});
     await page.click('#autoUpdates');
+    assert.equal(await page.getAttribute('#release','href'),'https://github.com/LMC4910/phonebox-music-deck/releases');
     await page.click('#version');
     assert.equal(await page.isVisible('#updates'),false);
     async function checkBounds(width){
