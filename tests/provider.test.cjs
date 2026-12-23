@@ -1,5 +1,5 @@
 const test=require('node:test'), assert=require('node:assert/strict');
-require('../extension/protocol.js');require('../extension/provider.js');
+require('../extension/protocol.js');require('../extension/recovery.js');require('../extension/provider.js');
 const vm=require('node:vm'),fs=require('node:fs');
 const P=globalThis.MusicProtocol, {OP}=P;
 function fixture(){
@@ -468,4 +468,30 @@ test('missing or ambiguous current row blocks queue edits even for direct comman
     assert.equal(fx.menu,null);
     assert.deepEqual(fx.rows.map(r=>r.name),fx.names);
   }
+});
+
+test('exact restore seeks seconds in the already paused queue entry, never a substitute',async()=>{
+  const {p,fx,playback,player,queue,video}=duplicates();
+  fx.current=1;
+  for(const [i,row] of fx.rows.entries()){
+    row.data.playlistSetVideoId='entry'+i;row.data.title={simpleText:row.name};
+  }
+  playback.playlist_set_video_id='entry1';
+  queue.queue={getItems:()=>fx.rows.map(r=>r.data)};
+  let seconds=.3;
+  Object.assign(player,{getCurrentTime:()=>seconds,getDuration:()=>180,seekTo:t=>{seconds=t;}});
+  video.paused=true;
+  const s=p.capture();
+  assert.deepEqual(s.recoveryIdentity,{video:playback.video_id,entry:'entry1'});
+  const sent=Date.now(),saved={...s.recoveryIdentity,position:47.3,duration:180,profile:'',savedAt:sent-5000};
+  assert.equal(await p.restorePosition({rev:s.rev,savedAt:saved.savedAt,sent},{...saved,entry:'wrong'},''),false);
+  assert.equal(seconds,.3);
+  assert.equal(await p.restorePosition({rev:p.capture().rev,savedAt:saved.savedAt,sent},saved,''),true);
+  assert.equal(seconds,47.3);assert.equal(video.paused,true);
+  assert.equal(await p.restorePosition({rev:p.capture().rev,savedAt:saved.savedAt,sent},saved,''),false);
+  seconds=.3;p.localAction();
+  assert.equal(await p.restorePosition({rev:p.capture().rev,savedAt:saved.savedAt,sent},saved,''),false);
+  assert.equal(seconds,.3);
+  fx.rows[0].data.playlistSetVideoId='entry1';
+  assert.equal(p.capture().recoveryIdentity,null);
 });
