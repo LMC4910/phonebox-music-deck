@@ -16,6 +16,8 @@ Small, reproducible fixes are welcome. For a change to the PhoneBox protocol, na
 | `native.go`, `launch.go`, `platform_*.go` | Native messaging, local command delivery and platform launchers |
 | `build.py`, `bundle.py` | Generate HTML and build desktop archives |
 
+The bundled installer and Chrome repair check the running Agent's `/api/info` version before accessing its internal settings, and check again before saving. The exact allowlist is Agent **0.13.0**, validated against the real Linux x64 settings API in an isolated test. Paired Windows/Android validation is still required before release. Do not downgrade to 0.11.0: upstream fixed a local permissions issue in 0.11.8. Before expanding it, verify install, upgrade, repair, refresh, queue control and uninstall on a paired test setup. A newer Agent version is not implicitly supported. The guard also protects the Verify shortcut call. Normal playback snapshots use the stable push API.
+
 The Python and C# bridge files in `bridge/`, `deck.py` and `phonebox.py` support legacy tests. The current desktop bundles use the Go bridge. For installation, use the scripts in a freshly built archive.
 
 ## Development loop
