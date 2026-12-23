@@ -1,7 +1,7 @@
 globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => new Promise(r=>setTimeout(r,ms))) => {
   const { OP, MAX_ROWS, MAX_REV, clean, version, unpack } = MusicProtocol;
   const Q = (root, selector) => root?.querySelector(selector) || null;
-  const qa = (root, selector) => Array.from(root?.querySelectorAll(selector) || []);
+  const qa = (root, selector) => Array.from(root?.querySelectorAll?.(selector) || []);
   const text = (root,sel) => clean(Q(root,sel)?.textContent);
   const aria = e => e?.getAttribute('aria-label') || e?.getAttribute('title') || '';
   const enabled = e => !!e && !e.disabled && e.getAttribute?.('aria-disabled') !== 'true';
@@ -113,6 +113,22 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     lastClock=clock;
     return clock;
   }
+  // Account-state changes are exposed only if the actual current player
+  // provides an unambiguous like state and an explicit like control.
+  function likeControl(bar){
+    const root=Q(bar,'ytmusic-like-button-renderer');
+    const status=root?.getAttribute('like-status');
+    if(!['LIKE','DISLIKE','INDIFFERENT'].includes(status))return null;
+    const buttons=qa(root,'#button-shape-like button, #like-button button, button[aria-label="Like"], button[aria-label="Unlike"], button[aria-label="Like this song"], button[aria-label="Unlike this song"]');
+    const candidates=buttons.filter(b=>enabled(b)&&b.isConnected&&b.getClientRects?.().length>0&&
+      b.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})!==false);
+    if(candidates.length!==1)return null;
+    const button=candidates[0],pressed=button.getAttribute('aria-pressed');
+    if(pressed!==null&&pressed!==String(status==='LIKE'))return null;
+    const label=aria(button).toLowerCase();
+    if(status==='LIKE'&&['like','like this song'].includes(label)||status!=='LIKE'&&['unlike','unlike this song'].includes(label))return null;
+    return {button,status};
+  }
   function snapshot() {
     const bar=Q(doc,'ytmusic-player-bar'), video=Q(doc,'video.html5-main-video, ytmusic-player video');
     const meta=mediaSession();
@@ -170,18 +186,23 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       next:Q(bar,'.next-button, #next-button'), shuffle:Q(bar,'.shuffle, #shuffle, [aria-label*="Shuffle"]'),
       repeat:Q(bar,'.repeat, #repeat, [aria-label*="Repeat"]')
     };
-    const cap={refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
+    const identified=!model?.ad&&model?.video&&selected?.videoId===model.video&&source!=='marker';
+    const like=identified&&!Q(doc,'ytmusic-nav-bar a[href*="accounts.google.com"], ytmusic-nav-bar .sign-in-link')?likeControl(bar):null;
+    const menuButtons=identified?qa(bar,'ytmusic-menu-renderer button').filter(b=>enabled(b)&&b.isConnected&&
+      b.getClientRects?.().length>0&&b.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})!==false):[];
+    const radio=menuButtons.length===1?menuButtons[0]:null;
+    const cap={like:!!like,radio:!!radio,refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
       seek:timing.source!=='pending'&&timing.duration>0&&(timing.seek===true||!!video&&Number.isFinite(video.currentTime)), volume:!!video,
       shuffle:enabled(buttons.shuffle), repeat:enabled(buttons.repeat)};
     const queueMode=currentIndex>=0?'up-next':'loaded';
     const state=!title?'waiting':!rows.length?'queue-unavailable':'ready';
-    const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,
+    const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,like?.status,
       all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),cap]);
     if(sig!==signature){rev=rev===MAX_REV ? 1 : rev+1;signature=sig;queueRev=rev;}
     // Exact queue entry is an internal checkpoint identity, never a panel field.
     const recoveryIdentity=model?.order==='player'&&!model.ad&&model.video&&model.entry&&selected?.videoId===model.video&&
       selected.entryId===model.entry&&all.filter(r=>r.entryId===model.entry).length===1?{video:model.video,entry:model.entry}:null;
-    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,liked:like?.status==='LIKE',
       hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
       queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
       queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
@@ -200,7 +221,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
           play:r!==selected&&!!r.play,remove:!!selected&&r!==selected&&enabled(r.menu),move:!!selected&&r!==selected&&(r.direct||!!r.handle)};
       }),
       ack,art,observedAt:Date.now()};
-    return {payload,rows,all,video,buttons,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
+    return {payload,rows,all,video,buttons,like,radio,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
   }
   function locationKey(){return doc.location?.pathname + (doc.location?.search || '');}
   // Library and playlist removal can appear in the same popup. Match the
@@ -240,6 +261,25 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     const item=matches[0];
     const disabled='[disabled],[aria-disabled="true"]';
     return enabled(item)&&!item.closest?.(disabled)&&!item.querySelector?.(disabled)?item:null;
+  }
+  // Only an explicit navigation control with the current video's radio
+  // destination is safe. Never invoke arbitrary menu actions or site APIs.
+  function radioAction(video){
+    const items=qa(doc,'ytmusic-menu-popup-renderer ytmusic-menu-navigation-item-renderer')
+      .filter(e=>e.isConnected&&e.getClientRects?.().length>0&&
+        e.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})!==false&&
+        !e.closest?.('[hidden],[inert],[aria-hidden="true"]'));
+    if(new Set(items.map(e=>e.closest?.('ytmusic-menu-popup-renderer'))).size>1)return null;
+    const choices=items.filter(e=>{const labels=[e.textContent,aria(e)].map(menuLabel).filter(Boolean);return labels.length>0&&labels.every(label=>label==='start radio');});
+    if(choices.length!==1)return null;
+    const item=choices[0],link=Q(item,'a[href]');
+    try{
+      const url=new URL(link?.getAttribute('href'),'https://music.youtube.com/');
+      const id=url.searchParams.get('list');
+      if(url.origin!=='https://music.youtube.com'||url.pathname!=='/watch'||url.searchParams.get('v')!==video||
+         id!=='RDAMVM'+video||!enabled(link)||!enabled(item))return null;
+      return {item,link,id};
+    }catch{return null;}
   }
   function click(node) { if (!enabled(node)) throw Error('Control unavailable in this player layout.'); node.click(); }
   async function confirm(fn) {
@@ -321,7 +361,45 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       const target=rows[arg];
       if(s.payload.state==='waiting' && op!==OP.REFRESH)throw Error('Start a track in YouTube Music first.');
       switch(op){
-        case OP.REFRESH: if(arg!==0)throw Error("Invalid refresh command.");break;
+        case OP.REFRESH: {
+          if(arg===0)break;
+          if(arg===11){
+            const identity=s.activeVideo;
+            if(!identity||!s.radio||!s.payload.cap.radio||visibleActions().length||
+               qa(doc,'ytmusic-menu-popup-renderer ytmusic-menu-navigation-item-renderer').some(e=>e.getClientRects?.().length>0))
+              throw Error('Close any open menu and check the current player.');
+            click(s.radio);
+            let choice=null;
+            await confirm(()=>{choice=radioAction(identity);return !!choice;});
+            const current=snapshot(),fresh=radioAction(identity);
+            if(!choice||!fresh||fresh.item!==choice.item||fresh.link!==choice.link||current.payload.rev!==cmd.rev||
+               current.activeVideo!==identity||current.payload.trackSerial!==s.payload.trackSerial||current.payload.localActionAt!==s.payload.localActionAt)
+              throw Error('Could not identify a radio action for this song.');
+            const oldLocation=locationKey(),oldQueue=s.all.map(r=>r.videoId).join(',');
+            click(fresh.link);
+            if(!await confirm(()=>{
+              const t=snapshot();
+              return t.payload.localActionAt===s.payload.localActionAt&&locationKey()!==oldLocation&&
+                (new URLSearchParams(doc.location?.search||'')).get('list')===fresh.id&&t.activeVideo===identity&&
+                t.all.length>1&&t.all.map(r=>r.videoId).join(',')!==oldQueue;
+            }))throw Error('YouTube Music did not confirm the new radio queue. Check the player.');
+            break;
+          }
+          if(arg!==9&&arg!==10)throw Error('Invalid refresh command.');
+          const want=arg===9, identity=s.activeVideo;
+          if(!s.like||!identity||!s.payload.cap.like)throw Error('Like control unavailable in this player.');
+          if(s.payload.liked===want)break; // explicit desired state, not a blind toggle
+          const current=snapshot();
+          if(current.payload.rev!==cmd.rev||current.activeVideo!==identity||current.like?.button!==s.like.button||
+             current.payload.trackSerial!==s.payload.trackSerial||!current.payload.cap.like)
+            throw Error('Player changed. Refresh and try again.');
+          click(current.like.button);
+          if(!await confirm(()=>{
+            const t=snapshot();
+            return t.activeVideo===identity&&t.payload.trackSerial===s.payload.trackSerial&&t.payload.cap.like&&t.payload.liked===want;
+          }))throw Error('The player did not confirm the like change.');
+          break;
+        }
         case OP.PAGE:
           if(!selected||arg>s.lastPage)throw Error('The queue page is no longer available.');
           page=arg;break;
