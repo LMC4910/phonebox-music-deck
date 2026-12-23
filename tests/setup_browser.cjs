@@ -38,14 +38,27 @@ const {version}=require('../extension/manifest.json');
     await page.goto(pathToFileURL(path.resolve('extension/setup.html')).href);
     assert.equal(await page.textContent('#version'),'v'+version);
     await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Connected'));
-    await page.evaluate(async()=>{document.activeElement?.blur();await document.fonts.ready;});
-    const collapsed=await page.screenshot({animations:'disabled',caret:'hide'});
+    // Normalize transient pointer/focus and scroll state before both captures.
+    // Opening the details can scroll the viewport or expose a native scrollbar.
+    async function collapsedView(name){
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{
+        document.activeElement?.blur();window.scrollTo(0,0);
+        await document.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
+      assert.equal(await page.locator('details.history').evaluate(el=>el.open),false);
+      assert.equal(await page.evaluate(()=>window.scrollY),0);
+      return page.screenshot({animations:'disabled',caret:'hide',
+        style:'html { scrollbar-color: transparent transparent; }',
+        ...(process.env.SCREENSHOTS?{path:'build/setup-'+name+'.png'}:{})});
+    }
+    const collapsed=await collapsedView('collapsed');
     await page.locator('details.history summary').click();
     assert.equal(await page.isChecked('#recentHistory'),false);
     assert.equal(await page.isChecked('#youtubeWeb'),false);
     await page.locator('details.history summary').click();
-    await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0);});
-    const restored=await page.screenshot({animations:'disabled',caret:'hide'});
+    const restored=await collapsedView('restored');
     assert.ok(collapsed.equals(restored),'Setup screenshot changed after closing optional controls');
 
     let updateRequests=0;
