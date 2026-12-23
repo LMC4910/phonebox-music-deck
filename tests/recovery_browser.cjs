@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {once}=require('node:events');
 const root=path.resolve(__dirname,'..');
-const scripts=['worker.js','protocol.js','discovery.js','artwork.js','recovery.js'];
+const scripts=['worker.js','protocol.js','discovery.js','artwork.js','recovery.js','sleep-timer.js'];
 function fixture(){
   self.onmessage=({data})=>{
     let reply;
