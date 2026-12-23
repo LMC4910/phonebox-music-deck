@@ -22,7 +22,7 @@ The Python and C# bridge files in `bridge/`, `deck.py` and `phonebox.py` support
 
 ## Development loop
 
-Use Python 3.12, Go 1.26 and Node.js 22. On systems where Python is called `python3`, substitute that command below. The project has no runtime npm dependencies.
+Use Python 3.12, Go 1.26.12 or a newer security patch and Node.js 22. On systems where Python is called `python3`, substitute that command below. The project has no runtime npm dependencies.
 
 1. Edit the source files in the table.
 2. Run `python build.py` to regenerate `widget/music-deck.html` and `preview/music-deck-demo.html`. Include the generated HTML with changes to its inputs. The Go executable embeds these sources at build time, including the live widget.
