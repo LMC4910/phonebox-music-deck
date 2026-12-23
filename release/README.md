@@ -45,3 +45,5 @@ The tag workflow signs and timestamps both Windows binaries with [SignTool](http
 Before pushing a release tag, confirm store approval, update the versioned download links and signing status in the README, and follow [the release steps](../CONTRIBUTING.md#publishing-a-release). Verify a fresh installation and an upgrade with a paired phone. Check that the page, shortcut, saved port and Chrome profile are preserved. Use the installer's connection test with a real player.
 
 Pull request artifacts are unsigned. Only a matching tag push runs the signing steps. The final release job takes the signed archives from the native tests, preserves the tested Linux archive and regenerates SHA-256 checksums before uploading. Missing release credentials or a failed signature check stop publication.
+
+Before proposing a PhoneBox catalog listing, verify install, repair, upgrade and uninstall on the exact Agent release and platform you plan to list. Start paired testing with Verify, then try Play next on a disposable queue and compare the resulting order in desktop YouTube Music and the phone panel. Only add verified versions to the installer allowlist and catalog row.

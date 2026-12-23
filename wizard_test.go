@@ -14,6 +14,10 @@ import (
 
 func TestSetupSession(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/info" {
+			w.Write([]byte(`{"version":"0.13.0"}`))
+			return
+		}
 		if r.Method != "GET" || r.URL.Path != "/api/settings" {
 			t.Errorf("unexpected change %s %s", r.Method, r.URL)
 		}

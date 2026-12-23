@@ -46,7 +46,7 @@ function inspect(info){
     el('install').textContent=same?'Repair installation':'Update Music Deck';
     el('intro').textContent='Your settings and existing Chrome approval will be preserved.';
   }
-  if(info.agentError)statusText(info.agentError+'. Start PhoneBox or correct the port and check again.',true);
+  if(info.agentError)statusText(info.agentError,true);
   else if(!info.chrome)statusText('Chrome was not found in the usual locations. Install Google Chrome before approving the extension.',true);
   else statusText('');
 }

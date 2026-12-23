@@ -29,6 +29,10 @@ func TestCheckDeck(t *testing.T) {
 			version, writes := 4, 0
 			conflict := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/api/info" {
+					w.Write([]byte(`{"version":"0.13.0"}`))
+					return
+				}
 				if r.URL.Path != "/api/settings" {
 					t.Errorf("unexpected request %s", r.URL)
 				}

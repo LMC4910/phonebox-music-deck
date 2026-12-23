@@ -21,6 +21,11 @@ const shortcutID = "musicdeckcmd"
 const marker = "<!-- PhoneBox Music Deck managed widget -->"
 const pushPath = "/api/push/music_deck_v2"
 
+// Update only after validating the settings lifecycle with that exact Agent release.
+const testedAgentVersion = "0.13.0"
+
+var agentVersionPattern = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
+
 type agent struct{ port int }
 
 var localHTTP = &http.Client{
@@ -34,7 +39,9 @@ func (a agent) request(method, path string, body []byte, version string) (reply 
 	status := 0
 	defer func() {
 		event := "phonebox.snapshot"
-		if path == "/api/settings" {
+		if path == "/api/info" {
+			event = "phonebox.agent_version"
+		} else if path == "/api/settings" {
 			event = "phonebox.settings_read"
 			if method == "PUT" {
 				event = "phonebox.settings_write"
@@ -89,7 +96,29 @@ func (a agent) request(method, path string, body []byte, version string) (reply 
 	return result, resp.Header.Get("X-Config-Version"), nil
 }
 
+func (a agent) requireTestedAgentVersion() error {
+	info, _, err := a.request(http.MethodGet, "/api/info", nil, "")
+	if err != nil {
+		return fmt.Errorf("Could not confirm the PhoneBox Agent version: %w", err)
+	}
+	actual := str(info["version"])
+	if actual == testedAgentVersion {
+		return nil
+	}
+	if !agentVersionPattern.MatchString(actual) {
+		actual = "unknown or non-release version"
+	}
+	return fmt.Errorf("PhoneBox Agent %s is not validated for Music Deck internal APIs. This build targets Agent %s only; use a Music Deck build validated for your Agent or manage the entries in PhoneBox Settings", actual, testedAgentVersion)
+}
+
 func (a agent) settings() (object, string, error) {
+	if err := a.requireTestedAgentVersion(); err != nil {
+		return nil, "", err
+	}
+	return a.readSettings()
+}
+
+func (a agent) readSettings() (object, string, error) {
 	c, v, e := a.request("GET", "/api/settings", nil, "")
 	if e != nil {
 		return nil, "", e
@@ -182,6 +211,9 @@ func merge(c object, exe, old string, remove bool) error {
 }
 
 func (a agent) verify() error {
+	if err := a.requireTestedAgentVersion(); err != nil {
+		return err
+	}
 	read := func() object { r, _, _ := a.request("GET", pushPath, nil, ""); return obj(r["data"]) }
 	state := read()
 	rev, _ := state["rev"].(json.Number)
@@ -216,6 +248,10 @@ func saveSettings(a agent, c object, v string, before []byte, remove bool) error
 	}
 	if bytes.Equal(raw, before) {
 		return nil
+	}
+	// The desktop Agent can restart between reading settings and saving them.
+	if e = a.requireTestedAgentVersion(); e != nil {
+		return e
 	}
 	if _, _, e = a.request("PUT", "/api/settings", raw, v); e != nil {
 		return e
