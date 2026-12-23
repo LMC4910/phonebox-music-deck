@@ -352,3 +352,15 @@ test('lyrics control selects actual player view and does not display lyrics when
   assert.equal(w.nodes.lyricLine.hidden,true);
   assert.doesNotMatch(w.nodes.lyricLine.textContent,/Sample active/);
 });
+test('recent replay requires explicit confirmation and its own current list revision',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  const dialog=w.ctx.document.getElementById('recentDialog');dialog.showModal=()=>{};dialog.close=()=>{};
+  let s={schema:2,state:'ready',rev:45,recentRev:80,observedAt:Date.now(),cap:{recent:true},recentTracks:[{title:'Song A',artist:'Artist'}],rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:s}});push();
+  w.nodes.recentToggle.click();w.nodes.recentResults.children[0].children[1].click();
+  assert.equal(w.calls.length,0);
+  s={...s,recentRev:81,recentTracks:[{title:'Replacement'}]};push();
+  w.nodes.recentConfirm.click();assert.equal(w.calls.length,0);
+  w.nodes.recentResults.children[0].children[1].click();w.nodes.recentConfirm.click();
+  assert.equal(w.calls.at(-1)[1],pack(81,OP.PLAYER,30));
+});
