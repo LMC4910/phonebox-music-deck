@@ -314,3 +314,22 @@ func TestLibraryCapabilities(t *testing.T) {
 		t.Fatal("like state without capability", e, string(blob))
 	}
 }
+
+func TestSearchFramesDoNotLeakEncodedQuery(t *testing.T) {
+	// Two private bytes in a revision field are not a player revision.
+	tag, word, seq := int64(3839), int64(0x6869), int64(0)
+	token := (1+tag%256*65536+word)*16384 + 11*1024 + 64 + tag/256*64 + seq
+	if !validToken(token) || !searchToken(token) {
+		t.Fatal("valid query frame")
+	}
+	if e := tracedCommand("test", token, 1700000000000); e.Command != "catalog_search" || e.Revision != 0 || e.TraceID != "" {
+		t.Fatal("query frame leaked to logs", e)
+	}
+	state := object{"schema": 2.0, "state": "ready", "ack": object{"token": float64(token), "status": "ok"},
+		"searchTransfer": object{"tag": float64(tag), "seq": 0.0, "status": "received", "query": "secret"}}
+	blob, err := sanitize(state)
+	if err != nil || bytes.Contains(blob, []byte(`"token"`)) || bytes.Contains(blob, []byte("secret")) ||
+		!bytes.Contains(blob, []byte(`"status":"received"`)) {
+		t.Fatal("encoded text or query leaked to panel", err, string(blob))
+	}
+}
