@@ -58,3 +58,10 @@ On Windows + paired Android, with current candidate installed and a disposable p
 - Use two queue entries with the same displayed title but different video identities; verify that the stale action does not change the replacement song.
 - Confirm the **Start radio** warning; cancel once and verify the queue is unchanged. Confirm with a disposable queue and verify the desktop shows the same seed's new radio queue. If the destination or layout is not recognized, the app must report unsupported/unconfirmed rather than taking another menu action.
 - Check phone controls hide on unsupported/ambiguous captures and that no video identifier or liked-song history is added to the redacted logs. These fixtures are not evidence that every real YouTube Music layout supports the feature.
+
+## v1.3 catalog search (development candidate)
+
+- Confirm the desktop search bar is available, open **Catalog** on Android, and search a disposable song. Check the actual desktop route, matching loaded results (including a non-ASCII query), and that audio/queue continues unless the site itself changes it. Search again immediately; stale prior results must never be actionable.
+- Add a result with **Add to queue**. Confirm the intended video is appended exactly once, with the current song unchanged. Repeat with two similarly named songs; stale result revisions and ambiguous menus must refuse safely.
+- Cancel mid-transfer and interrupt the phone connection. Verify no query executes after a partial transfer, expiry, source switch or a desktop interaction. Only a fully acknowledged, explicit search should submit.
+- Test a short query and the maximum supported 96-byte query over the actual numeric shortcut transport. Record responsiveness, and inspect local Music Deck logs and PhoneBox snapshot data for no plaintext query or encoded numeric frame tokens. The YouTube Music website itself can record the query normally.
