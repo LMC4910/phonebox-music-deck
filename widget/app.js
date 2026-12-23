@@ -6,7 +6,7 @@
   const waiting=new Map();
   const imageData=(src,max)=>typeof src==='string'&&src.length<=max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)?src:'';
   const fold=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  let covers=[];
+  let covers=[],radioRevision=null;
   const trackKey=()=>state.trackSerial??JSON.stringify([state.track?.title,state.track?.artist]);
   const slider=op=>op===OP.VOLUME||op===OP.SEEK;
   function controlText(id,text){
@@ -114,6 +114,9 @@
     }
     const wasStarting=state.state==='starting',previousTrack=trackKey();
     state=next;
+    if(radioRevision!==null&&(!available()||radioRevision!==state.rev)){
+      radioRevision=null;$('radioDialog').close?.();
+    }
     if(trackKey()!==previousTrack||state.clockSource==='pending'){
       seekEngaged=false;
       waiting.delete(OP.SEEK);
@@ -328,6 +331,16 @@
     const repeat=valid?state.repeatMode||'':'';
     controlText('repeat',/repeat one|repeat song/i.test(repeat)?'Repeat 1':/repeat all/i.test(repeat)?'Repeat all':'Repeat');
     $('repeat').setAttribute('aria-pressed',String(/repeat (one|song|all)/i.test(repeat)));
+    const like=$('likeTrack');
+    like.hidden=!live||cap.like!==true;
+    like.disabled=blocked||like.hidden;
+    like.textContent=state.liked===true?'Unlike song':'Like song';
+    like.setAttribute('aria-pressed',String(live&&state.liked===true));
+    const radio=$('radioTrack');
+    radio.hidden=!live||cap.radio!==true;radio.disabled=blocked||radio.hidden;
+    if(radioRevision!==null&&(!live||cap.radio!==true||radioRevision!==state.rev)){
+      radioRevision=null;$('radioDialog').close?.();
+    }
     paintSleep();
     progress(valid);
     $('duration').textContent=clock(valid?state.duration:0);
@@ -380,6 +393,14 @@
   $('shuffle').onclick=()=>issue(OP.SHUFFLE);
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
+  $('likeTrack').onclick=()=>{if(state.cap?.like===true)issue(OP.REFRESH,state.liked===true?10:9);};
+  $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){radioRevision=state.rev;$('radioDialog').showModal();}};
+  $('radioCancel').onclick=()=>{radioRevision=null;$('radioDialog').close();};
+  $('radioConfirm').onclick=()=>{
+    const valid=radioRevision===state.rev&&available()&&state.cap?.radio===true&&!pending;
+    radioRevision=null;$('radioDialog').close();
+    if(valid)issue(OP.REFRESH,11);
+  };
   if($('sleepSet')){
     $('sleepSet').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,Number($('sleepPreset').value));};
     $('sleepCancel').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,1);};

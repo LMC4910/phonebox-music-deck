@@ -42,6 +42,7 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(22px,7vw,32px);letter-spacing:-.04em;line-height:1.12;margin:6px 0;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .meta,.subtitle,.track{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{font-size:16px;color:var(--dim)}
+.track-actions{display:flex;flex-wrap:wrap;gap:5px} #likeTrack,#radioTrack{color:var(--dim);padding:0 8px;min-height:36px;background:var(--field);margin-top:4px} #likeTrack[aria-pressed=true]{color:var(--accent)}
 #album{font-size:13px;color:var(--muted);margin-top:2px}
 .seek{margin-top:10px}
 .clock{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:-6px;pointer-events:none}
@@ -158,10 +159,10 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
  .rowbutton{min-width:36px}.now-tag{max-width:84px}.current .label{padding-right:90px}
 }
 #errorHistory{color:inherit;font:inherit}
-#errorDialog{width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
-#errorDialog::backdrop{background:#0009}
-#errorDialog div{display:flex;justify-content:space-between;align-items:center}
-#errorDialog button{color:#ff92a9;font-size:14px;min-height:36px}
+:is(#errorDialog,#radioDialog){width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
+:is(#errorDialog,#radioDialog)::backdrop{background:#0009}
+:is(#errorDialog,#radioDialog) div{display:flex;justify-content:space-between;align-items:center}
+:is(#errorDialog,#radioDialog) button{color:#ff92a9;font-size:14px;min-height:36px}
 #errorText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:12px;max-height:47vh;overflow:auto}
 </style></head>
 <body><main>
@@ -173,7 +174,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   <section class="now" aria-label="Now playing">
     <div class="hero">
       <div class="art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0m11-2a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0"/></svg><img id="art" alt="" hidden></div>
-      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div></div>
+      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button></div></div>
     </div>
     <div class="seek"><span class="rail"><input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek" disabled></span><div class="clock"><span id="at">0:00</span><span id="duration">0:00</span></div></div>
     <div class="transport">
@@ -199,6 +200,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
 </div>
 </main>
+<dialog id="radioDialog" aria-labelledby="radioTitle"><div><strong id="radioTitle">Start radio?</strong><button type="button" id="radioCancel">Cancel</button></div><p>YouTube Music will replace the current queue with a radio mix based on this song.</p><button type="button" id="radioConfirm">Start radio</button></dialog>
 <dialog id="errorDialog" aria-labelledby="historyTitle">
 <div><strong id="historyTitle">Recent command errors</strong><button type="button" id="closeHistory">Close</button></div>
 <pre id="errorText"></pre>
@@ -214,7 +216,7 @@ globalThis.MusicProtocol = (() => {
   function pack(rev, op, arg=0) {
     if (!Number.isInteger(rev) || rev < 1 || rev > MAX_REV || !Number.isInteger(op) || op < 1 || op > 15
         || (op===OP.PLAY_NEXT&&(arg<1||arg>=MAX_ROWS))
-        || (op===OP.REFRESH&&arg>8) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
+        || (op===OP.REFRESH&&arg>11) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
         || !Number.isInteger(arg) || arg < 0 || arg >= SLOT) return null;
     return rev*STRIDE + op*SLOT + arg;
   }
@@ -237,7 +239,7 @@ globalThis.MusicProtocol = (() => {
   const waiting=new Map();
   const imageData=(src,max)=>typeof src==='string'&&src.length<=max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)?src:'';
   const fold=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  let covers=[];
+  let covers=[],radioRevision=null;
   const trackKey=()=>state.trackSerial??JSON.stringify([state.track?.title,state.track?.artist]);
   const slider=op=>op===OP.VOLUME||op===OP.SEEK;
   function controlText(id,text){
@@ -345,6 +347,9 @@ globalThis.MusicProtocol = (() => {
     }
     const wasStarting=state.state==='starting',previousTrack=trackKey();
     state=next;
+    if(radioRevision!==null&&(!available()||radioRevision!==state.rev)){
+      radioRevision=null;$('radioDialog').close?.();
+    }
     if(trackKey()!==previousTrack||state.clockSource==='pending'){
       seekEngaged=false;
       waiting.delete(OP.SEEK);
@@ -559,6 +564,16 @@ globalThis.MusicProtocol = (() => {
     const repeat=valid?state.repeatMode||'':'';
     controlText('repeat',/repeat one|repeat song/i.test(repeat)?'Repeat 1':/repeat all/i.test(repeat)?'Repeat all':'Repeat');
     $('repeat').setAttribute('aria-pressed',String(/repeat (one|song|all)/i.test(repeat)));
+    const like=$('likeTrack');
+    like.hidden=!live||cap.like!==true;
+    like.disabled=blocked||like.hidden;
+    like.textContent=state.liked===true?'Unlike song':'Like song';
+    like.setAttribute('aria-pressed',String(live&&state.liked===true));
+    const radio=$('radioTrack');
+    radio.hidden=!live||cap.radio!==true;radio.disabled=blocked||radio.hidden;
+    if(radioRevision!==null&&(!live||cap.radio!==true||radioRevision!==state.rev)){
+      radioRevision=null;$('radioDialog').close?.();
+    }
     paintSleep();
     progress(valid);
     $('duration').textContent=clock(valid?state.duration:0);
@@ -611,6 +626,14 @@ globalThis.MusicProtocol = (() => {
   $('shuffle').onclick=()=>issue(OP.SHUFFLE);
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
+  $('likeTrack').onclick=()=>{if(state.cap?.like===true)issue(OP.REFRESH,state.liked===true?10:9);};
+  $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){radioRevision=state.rev;$('radioDialog').showModal();}};
+  $('radioCancel').onclick=()=>{radioRevision=null;$('radioDialog').close();};
+  $('radioConfirm').onclick=()=>{
+    const valid=radioRevision===state.rev&&available()&&state.cap?.radio===true&&!pending;
+    radioRevision=null;$('radioDialog').close();
+    if(valid)issue(OP.REFRESH,11);
+  };
   if($('sleepSet')){
     $('sleepSet').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,Number($('sleepPreset').value));};
     $('sleepCancel').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,1);};
