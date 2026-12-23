@@ -67,6 +67,7 @@ window.IS_MUSIC_DEMO=true;
   }
   let page=0,sleepDeadline=0;
   const liked=new Set();
+  let transfer=null,transferAck=null,catalog=[];const demoSource={};
   const actual=i=>pos+i+(i?page*29:0);
   let pos=0, position=44, playing=false,volume=66,repeat=0,shuffle=false,rev=87654,ack=null,last=Date.now();
   const listeners=new Set();
@@ -78,8 +79,8 @@ window.IS_MUSIC_DEMO=true;
     const visible=[track(),...entries.slice(actual(1),actual(1)+29)];
     data.push[KEY]={data:{schema:2,rev,state:'ready',queueMode:'up-next',queuePage:page,queueOffset:pos,queueTotal:entries.length,
       track:track(),rows:visible.map((t,i)=>({...t,current:i===0,play:i>0,remove:i>0&&!t.autoplay,move:i>0&&!t.autoplay})),
-      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true,like:true,radio:true},
-      sleepDeadline,liked:liked.has(track()),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
+      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true,like:true,radio:true,catalogSearch:true},
+      sleepDeadline,liked:liked.has(track()),searchTransfer:transferAck,catalog:catalog.map(t=>({title:t.title,artist:t.artist,add:true})),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
       repeatMode:['Repeat off','Repeat all','Repeat one'][repeat],observedAt:Date.now(),ack}};
     listeners.forEach(fn=>fn(data.push));
   };
@@ -92,7 +93,26 @@ window.IS_MUSIC_DEMO=true;
   },1000);
   window.phonebox={data,on(type,fn){if(type==='push')listeners.add(fn);},async run(id,token){
     await delay(150);
-    const c=unpack(token);
+    const c=unpack(token),frame=MusicSearchWire.classify(token);
+    if(frame){
+      if(frame.type==='begin'&&c.rev===rev){
+        const tag=1+crypto.getRandomValues(new Uint32Array(1))[0]%MusicSearchWire.MAX_TAG;
+        transfer=MusicSearchWire.session(tag,Date.now(),demoSource);
+        transferAck={status:'ready',tag,client:frame.client};upload();return true;
+      }
+      if(!transfer)return false;
+      const tag=transfer.tag,result=MusicSearchWire.accept(transfer,frame,Date.now(),demoSource);
+      if(result.status==='received')transferAck={status:'received',tag,seq:result.seq};
+      else{
+        transfer=null;transferAck={status:result.status,tag};
+        if(result.status==='complete'){
+          const q=result.query.toLowerCase();
+          catalog=seeds.map(([title,artist,album],i)=>({title,artist,album,duration:180+i*19,art:sleeve(i,40),large:sleeve(i,180)}))
+            .filter(t=>(t.title+' '+t.artist+' '+t.album).toLowerCase().includes(q));
+        }
+      }
+      upload();return true;
+    }
     let ok=true;
     if(!c||c.rev!==rev)ok=false;
     else {
@@ -119,7 +139,7 @@ window.IS_MUSIC_DEMO=true;
           if(shuffle)entries.splice(pos+1,queued.length,...queued.reverse());
           break;}
         case OP.REPEAT:repeat=(repeat+1)%3;break;
-        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg===9)liked.add(track());else if(arg===10)liked.delete(track());else if(arg===11){entries=[track(),...seeds.filter(([title])=>title!==track().title).map(([title,artist,album],i)=>({title,artist,album,duration:180+i*19,art:sleeve(i,40),large:sleeve(i,180)}))];pos=0;page=0;}else if(arg>=2&&arg<=8)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
+        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg===9)liked.add(track());else if(arg===10)liked.delete(track());else if(arg>=16&&arg<=27){if(catalog[arg-16])entries.push({...catalog[arg-16]});else ok=false;}else if(arg===11){entries=[track(),...seeds.filter(([title])=>title!==track().title).map(([title,artist,album],i)=>({title,artist,album,duration:180+i*19,art:sleeve(i,40),large:sleeve(i,180)}))];pos=0;page=0;}else if(arg>=2&&arg<=8)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
         default:ok=false;
       }
     }
