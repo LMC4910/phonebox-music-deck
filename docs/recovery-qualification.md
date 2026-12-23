@@ -71,3 +71,10 @@ On Windows + paired Android, with current candidate installed and a disposable p
 - Open Lyrics on the paired phone while playing a track known to have synchronized lyrics. Confirm the currently highlighted desktop line is the only line mirrored and follows the actual player clock. Switch to a song without synced lyrics; check the previous line clears, then use Up next. Disconnect the phone and confirm stale lyrics become unavailable. Do not include commercial song lyrics in shared test artifacts.
 
 - Verify Recent songs is unchecked after installation and the paired phone has no recent list. Explicitly enable and save it, play two disposable songs, and confirm the titles and artists appear in the expected order. Replay one after acknowledging the queue replacement warning; only the exact song should open and playback must actually advance. Verify stale list revisions, multiple players and opt-out refuse safely. Close/restart Chrome and confirm session history has cleared. Disable history and verify no additional recent records are created; examine local diagnostic exports for no song identifiers.
+
+## v1.4 appearance qualification (development candidate)
+
+- On the actual Android panel, test all five layouts in portrait and landscape, including the narrowest panel size. Core Play/Resume and Appearance must remain touch accessible and Reset must restore Standard.
+- Hide and restore optional controls, reopen the widget and verify preferences remain local where WebView storage allows. Check artwork accents against the dark background and the fallback with missing/monochrome art.
+- Enable swipe on artwork: a deliberate horizontal swipe skips in the chosen direction; vertical scrolling, queue drag and stale track gestures must not trigger another playback command. Turn it off and verify swipes no longer control playback.
+- Enable Keep screen awake specifically in Artwork view, observe supported or unavailable status, then leave the view and verify the wake lock releases. The widget should not imply phone-wide always-on display support.
