@@ -27,7 +27,7 @@ func validToken(n int64) bool {
 	case 1:
 		return arg <= 1
 	case 11:
-		return arg <= 8
+		return arg <= 11
 	case 2, 3, 5, 6, 13:
 		return arg == 0
 	case 12:
@@ -86,7 +86,7 @@ func sanitize(s object) ([]byte, error) {
 	for _, k := range []string{"title", "artist", "album"} {
 		track[k] = clean(obj(s["track"])[k], 130)
 	}
-	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer"} {
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio"} {
 		cap[k] = obj(s["cap"])[k] == true
 	}
 	out["track"] = track
@@ -104,6 +104,9 @@ func sanitize(s object) ([]byte, error) {
 		out["provider"] = s["provider"]
 	}
 	out["cap"] = cap
+	if cap["like"] == true {
+		out["liked"] = s["liked"] == true
+	}
 	if deadline, ok := s["sleepDeadline"].(float64); ok && cap["sleepTimer"] == true && deadline >= out["observedAt"].(float64) && deadline <= out["observedAt"].(float64)+7200000 && deadline == float64(int64(deadline)) {
 		out["sleepDeadline"] = deadline
 	}

@@ -281,12 +281,12 @@ func TestStream(t *testing.T) {
 }
 
 func TestSleepTimerProtocol(t *testing.T) {
-	for arg := int64(0); arg <= 8; arg++ {
+	for arg := int64(0); arg <= 11; arg++ {
 		if !validToken(16384 + 11*1024 + arg) {
 			t.Fatal("valid sleep timer preset rejected", arg)
 		}
 	}
-	if validToken(16384+11*1024+9) || validToken(16384+11*1024+1023) {
+	if validToken(16384+11*1024+12) || validToken(16384+11*1024+1023) {
 		t.Fatal("invalid sleep timer preset")
 	}
 	state := object{"schema": 2.0, "state": "ready", "observedAt": 1700000000000.0, "sleepDeadline": 1700000300000.0,
@@ -299,5 +299,18 @@ func TestSleepTimerProtocol(t *testing.T) {
 	blob, e = sanitize(state)
 	if e != nil || bytes.Contains(blob, []byte("sleepDeadline")) {
 		t.Fatal("invalid deadline forwarded", e, string(blob))
+	}
+}
+
+func TestLibraryCapabilities(t *testing.T) {
+	state := object{"schema": 2.0, "state": "ready", "cap": object{"like": true, "radio": true}, "liked": true, "videoId": "private"}
+	blob, e := sanitize(state)
+	if e != nil || !bytes.Contains(blob, []byte(`"liked":true`)) || !bytes.Contains(blob, []byte(`"radio":true`)) || bytes.Contains(blob, []byte("private")) {
+		t.Fatal("current track capability projection", e, string(blob))
+	}
+	state["cap"] = object{}
+	blob, e = sanitize(state)
+	if e != nil || bytes.Contains(blob, []byte(`"liked"`)) {
+		t.Fatal("like state without capability", e, string(blob))
 	}
 }
