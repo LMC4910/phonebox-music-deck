@@ -17,7 +17,7 @@ Setup, repair and uninstall check the exact Agent release before reading interna
 
 ### Updates
 
-Open the Music Deck extension. It checks the latest stable GitHub release at most once a day when opened. Select the version number to turn off checks or visit the download page. If an update is available, run the new desktop installer in the same desktop account. Existing settings and the chosen Chrome profile are preserved. No software is installed automatically.
+Open the Music Deck extension. It checks GitHub for public release metadata at most once a day when opened, showing newer stable releases by default. Select the version number to turn off checks or visit the download page. Starting in v1.1.1, the download page lists all releases and **Include unsigned community previews** enables preview notifications using the same cached metadata. Before installing a preview, check its supported platforms and exact PhoneBox Agent version. If an update is available, run the new desktop installer in the same desktop account. Existing settings and the chosen Chrome profile are preserved. No software is installed automatically.
 
 ## Check and repair setup
 
