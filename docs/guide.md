@@ -130,3 +130,7 @@ The Catalog view also shows **Library**, **Liked songs**, **Playlists** and **Al
 ### Synchronized lyrics (v1.3 development candidate)
 
 Tap **Lyrics** when YouTube Music exposes its recognizable player tab. Music Deck mirrors the one active timed lyric line from that player, updating it as the site changes the active line. It does not fetch lyrics from another website, invent timestamps, or show old lyrics when the track identity changes. If the current layout only shows unsynchronized text or has no unambiguous active line, the panel says no synchronized line is available. Choose **Up next** to restore that actual player tab when available.
+
+### Recent songs (v1.3 development candidate, opt-in)
+
+In the desktop Chrome popup, expand **Optional session history**, enable **Recent songs**, and save only if you want this feature. It remembers up to 12 distinct songs that were confirmed playing in the current Chrome session. It is off by default, clears when Chrome closes, and is cleared when you disable sharing/history or change profile/port. Your paired panel shows titles and artists; the actual video identifiers stay inside Chrome. Open **Recent** on the paired panel, choose a song and confirm replay. Music Deck opens the exact recorded song in the single selected desktop tab; this may replace your queue. It checks actual playback before confirming success and does not guess another track or retry automatically. If multiple music tabs are open, replay is unavailable. The app never enables this preference automatically.
