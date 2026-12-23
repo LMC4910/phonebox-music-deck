@@ -3,7 +3,7 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(initial=true){
   const calls=[],writes=[],ports=[];
   let tick,removed,tabs=[{id:17}],enabled=initial===null?undefined:initial,port=8765,reloads=0;
-  let unavailable=false,offset=0,onMessage,deckLog=[];
+  let unavailable=false,offset=0,frozenClock=null,onMessage,deckLog=[];
   const timing={};
   const chrome={storage:{
     local:{get:async()=>({enabled,port,deckLog}),set:async config=>{
@@ -23,7 +23,7 @@ async function fixture(initial=true){
       ports.push(p);return p;
     }
   }};
-  const ctx=vm.createContext({chrome,Date:class extends Date {static now(){return Date.now()+offset;}},
+  const ctx=vm.createContext({chrome,Date:class extends Date {static now(){return (frozenClock??Date.now())+offset;}},
     importScripts(){},setTimeout,clearTimeout,setInterval(fn){tick=fn;return 1;},clearInterval(){}});
   for(const file of ['protocol','discovery','artwork','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await drain();
@@ -36,7 +36,7 @@ async function fixture(initial=true){
       });
     },
     close(id){tabs=tabs.filter(t=>t.id!==id);removed(id);},disable(){enabled=false;},
-    disconnect(value){unavailable=value;},advance(ms){offset+=ms;}};
+    disconnect(value){unavailable=value;},advance(ms){offset+=ms;},freeze(){frozenClock=Date.now();}};
 }
 test('each failed Play and each spontaneous media error has its own redacted trace',async()=>{
   const f=await fixture();
@@ -219,4 +219,36 @@ test('legacy exchange still accepts the numeric response',async()=>{
   const f=await fixture();
   f.send({ok:true,token:f.event.token});await drain();
   assert.deepEqual(f.calls,[f.event.token]);f.send({ok:true});await drain();
+});
+
+test('failed background exchanges back off, cap retry delays, and reset after recovery',async()=>{
+  const f=await fixture();f.freeze();
+  f.send({ok:false,error:'start PhoneBox on port 8765'});await drain();
+  const fail=async(delay)=>{
+    const count=f.writes.length;
+    await f.tick();assert.equal(f.writes.length,count);
+    f.advance(delay-1);await f.tick();assert.equal(f.writes.length,count);
+    f.advance(1);const next=f.tick();await drain();assert.equal(f.writes.length,count+1);
+    f.send({ok:false,error:'start PhoneBox on port 8765'});await next;
+  };
+  await fail(2000);await fail(4000);await fail(8000);await fail(8000);
+  f.advance(8100);const recovered=f.tick();await drain();
+  assert.equal(f.writes.at(-1).state.playback,'playing');
+  f.send({ok:true,stream:true});await recovered;
+  const immediate=f.tick();await drain();f.send({ok:false,error:'start PhoneBox on port 8765'});await immediate;
+  await fail(2000);
+  f.advance(8100);const cleanup=f.tick();await drain();f.send({ok:true});await cleanup;
+});
+test('manual setup check bypasses retry delay and successful check refreshes live state',async()=>{
+  const f=await fixture();f.send({ok:false,error:'start PhoneBox on port 8765'});await drain();
+  await f.tick();assert.equal(f.writes.length,1);
+  const check=f.setup({type:'checkSetup'});await drain();
+  assert.equal(f.writes.at(-1).op,'checkSetup');f.send({ok:true});assert.equal((await check).ok,true);await drain();
+  assert.equal(f.writes.at(-1).op,'exchange');assert.equal(f.writes.at(-1).state.playback,'playing');
+  f.send({ok:true,stream:true});await drain();
+});
+test('a backwards clock jump does not postpone recovery indefinitely',async()=>{
+  const f=await fixture();f.send({ok:false,error:'start PhoneBox on port 8765'});await drain();
+  f.advance(-60000);const next=f.tick();await drain();assert.equal(f.writes.length,2);
+  f.send({ok:true});await next;
 });
