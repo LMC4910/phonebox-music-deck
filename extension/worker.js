@@ -258,6 +258,7 @@ function failureCode(message){
   if(/waiting for the player/i.test(text))return 'player_loading';
   if(/control unavailable/i.test(text))return 'control_missing';
   if(/controlled on the computer/i.test(text))return 'desktop_interaction';
+  if(/another Chrome profile/i.test(text))return 'profile_conflict';
   if(/choose which player/i.test(text))return 'multiple_players';
   if(/player changed|queue changed|refresh and try/i.test(text))return 'stale_command';
   if(/could not resume|notallowed/i.test(text))return 'autoplay_blocked';
