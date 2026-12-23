@@ -325,3 +325,17 @@ test('catalog query is an explicit bounded transaction, not an encoded acknowled
   w.nodes.catalogResults.children[0].children[1].click();
   assert.equal(w.calls.at(-1)[1],pack(34,OP.REFRESH,16));
 });
+test('library buttons and collection opens are capability and revision gated',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  let s={schema:2,state:'ready',rev:7,observedAt:Date.now(),cap:{libraryHome:true,libraryAlbums:true},catalog:[],rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:s}});
+  push();w.nodes.catalogToggle.click();
+  assert.equal(w.nodes.libraryHome.hidden,false);assert.equal(w.nodes.libraryPlaylists.hidden,true);
+  w.nodes.libraryHome.click();const token=pack(7,OP.REFRESH,28);assert.equal(w.calls.at(-1)[1],token);
+  s={...s,rev:8,ack:{token,status:'ok'},catalog:[{title:'Collection',kind:'album',open:true}]};push();
+  const old=w.nodes.catalogResults.children[0].children[1];
+  s={...s,rev:9,catalog:[{title:'Different collection',kind:'playlist',open:true}]};push();
+  old.click();assert.equal(w.calls.length,1);
+  w.nodes.catalogResults.children[0].children[1].click();
+  assert.equal(w.calls.at(-1)[1],pack(9,OP.PLAYER,16));
+});
