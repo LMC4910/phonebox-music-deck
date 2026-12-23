@@ -1,6 +1,6 @@
 # Music Deck roadmap
 
-**Next up is easier installation.** The goal is to download one installer, approve the Chrome extension and open Music Deck on a paired phone. If setup fails, the installer should identify the problem and offer a repair.
+**Next up: community maintenance and reliability.** The unsigned [v1.1.0 Windows x64 community preview](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0) is [listed in the PhoneBox community catalog](https://github.com/ersinkoc/phonebox/blob/main/docs/COMMUNITY-ADDONS.md). It was qualified on Agent 0.13.0 with Chrome and paired Android. Keep this support scope exact until another platform or Agent release passes the qualification checks.
 
 [Music Deck v1.0.0](https://github.com/LMC4910/phonebox-music-deck/releases/tag/v1.0.0) shipped with YouTube Music controls, queue management and desktop bundles for Windows, macOS and Linux. See the [user guide](docs/guide.md) for current behavior. The versions below are proposed targets. Scope and order may change as we test with real players and devices.
 
@@ -8,8 +8,9 @@
 
 | Target | Focus | What changes for listeners | Progress |
 | --- | --- | --- | --- |
-| [v1.1.0](https://github.com/LMC4910/phonebox-music-deck/milestone/1) | Installation and onboarding | Get connected with a guided installer and repair common setup problems. | [Setup checklist](https://github.com/LMC4910/phonebox-music-deck/issues/1) |
-| [v1.2.0](https://github.com/LMC4910/phonebox-music-deck/milestone/2) | Playback reliability | Pick up where playback stopped after sleep, a restart or a lost connection. | [Recovery checklist](https://github.com/LMC4910/phonebox-music-deck/issues/2) |
+| [v1.1.0](https://github.com/LMC4910/phonebox-music-deck/milestone/1) | Installation and onboarding | Get connected with a guided installer and repair common setup problems. | Community preview shipped; store and signing deferred. [Setup checklist](https://github.com/LMC4910/phonebox-music-deck/issues/1) |
+| v1.1.1 | Community maintenance | Discover newer previews safely and recover from interrupted setup checks. | [PR #13](https://github.com/LMC4910/phonebox-music-deck/pull/13); not yet released. |
+| [v1.2.0](https://github.com/LMC4910/phonebox-music-deck/milestone/2) | Playback reliability | Pick up where playback stopped after sleep, a restart or a lost connection. | Partially implemented; [PR #14](https://github.com/LMC4910/phonebox-music-deck/pull/14) and [real-device checklist](docs/recovery-qualification.md). |
 | [v1.3.0](https://github.com/LMC4910/phonebox-music-deck/milestone/3) | Music discovery | Find songs and browse the library from the phone. | [Player checklist](https://github.com/LMC4910/phonebox-music-deck/issues/3) |
 | [v1.4.0](https://github.com/LMC4910/phonebox-music-deck/milestone/4) | Personalization | Choose the layout, appearance and controls for each screen. | [Design checklist](https://github.com/LMC4910/phonebox-music-deck/issues/4) |
 | [v2.0.0](https://github.com/LMC4910/phonebox-music-deck/milestone/5) | Multiple music providers | Switch between supported players from the same deck. | [Provider checklist](https://github.com/LMC4910/phonebox-music-deck/issues/5) |
@@ -31,14 +32,16 @@
 
 ### v1.2.0 · Playback reliability
 
-- Restore the previous session, queue and track position where YouTube Music allows it. Improve background launch and autoplay recovery.
-- Reconnect after sleep, browser restarts and network interruptions. Detect conflicting profiles and keep commands attached to the selected player.
-- Show connection diagnostics, retry recoverable failures and explain when a change to YouTube Music prevents safe control of the queue.
+- [x] Implement background Resume, duplicate-launch prevention, playback-clock confirmation, stale-command rejection and redacted connection diagnostics (automated tests; not full physical recovery qualification).
+- [x] Implement source selection and reconnect to existing players after extension reload; no guesses when a player or queue is ambiguous.
+- [ ] Merge and qualify the stacked [PR #14](https://github.com/LMC4910/phonebox-music-deck/pull/14) for capped background connection retries and immediate manual setup recovery.
+- [ ] Complete exact-session and track-position restoration without guessing or overriding desktop playback.
+- [ ] Pass [physical recovery qualification](docs/recovery-qualification.md): Windows sleep/wake, Chrome and Agent restart, link interruption, profile/source changes and stale commands. Record results against the candidate commit.
 
 ### v1.3.0 · Music discovery and playback controls
 
 - Search the catalog, browse playlists, albums and liked songs, and like or unlike tracks.
-- Browse beyond the current 30-entry page without losing the current-track marker.
+- Already shipped: paging through the loaded queue beyond 30 entries while retaining the current-track marker (71-track automated fixture). Catalog-wide search/add is still pending.
 - Replay recent tracks, start radio from the current song, set a sleep timer and show synchronized lyrics where available.
 
 ### v1.4.0 · Personalization
@@ -56,7 +59,7 @@ The [CI workflow](https://github.com/LMC4910/phonebox-music-deck/actions/workflo
 
 - Automate dependency updates and security scanning. Require passing CI checks before merges.
 - Add visual regression tests and expand clean installation and upgrade testing across desktop platforms.
-- Keep a changelog, offer separate stable and beta channels, and provide local crash diagnostics that omit credentials and private listening data.
+- Separate stable and unsigned community release lanes and redacted local diagnostics exist. Maintain a changelog and strengthen release qualification; do not confuse a simulated CI pass with physical device support.
 - Add issue templates and keep this roadmap current as work ships.
 
 ## Get involved
