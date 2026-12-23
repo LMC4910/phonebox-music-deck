@@ -11,13 +11,18 @@
     chrome.runtime.sendMessage({type:'mediaError',code:media.error.code}).catch(()=>{});
   },true);
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
-    if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply','restorePosition','sleepPause'].includes(message.type))return false;
+    if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply','restorePosition','sleepPause','searchCatalog'].includes(message.type))return false;
     if(message.type==='capture'){watchQueue();reply(provider.capture());return false;}
     if(message.type==='restorePosition'){
       chrome.storage.local.get(['enabled','launch','restorePosition','profile','resumeCheckpoint']).then(config=>{
         if(config.enabled!==true||config.launch===false||config.restorePosition!==true)return false;
         return provider.restorePosition(message,config.resumeCheckpoint,config.profile||'');
       }).then(reply,()=>reply(false));return true;
+    }
+    if(message.type==='searchCatalog'){
+      chrome.storage.local.get('enabled').then(({enabled})=>enabled===true?
+        provider.searchCatalog(message.query,message.rev,message.desktopActionAt):null).then(reply,()=>reply(null));
+      return true;
     }
     if(message.type==='sleepPause'){
       chrome.storage.local.get(['enabled','profile','port']).then(config=>{
