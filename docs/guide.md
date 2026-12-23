@@ -27,7 +27,7 @@ If either item is missing, close PhoneBox Settings and select the **Restore** bu
 
 <img src="images/setup-restore.png" width="320" alt="Music Deck offering to restore the missing PhoneBox page and shortcut">
 
-If Chrome cannot reach the bridge, run **Install** from the desktop bundle and select **Reload Music Deck**. If PhoneBox is unreachable, start the Agent and check the port. To test a command all the way back to an open player, run **Verify** from the bundle. It sends a refresh without changing playback.
+If Chrome cannot reach the bridge, run **Install** from the desktop bundle and select **Reload Music Deck**. If PhoneBox is unreachable, start the Agent and check the port. Starting in v1.2.0, repeated background connection failures space retries at 2, 4 and at most 8 seconds before resuming normal polling. **Check setup** can test immediately, and a successful reconnect refreshes player state without replaying old commands. To test a command all the way back to an open player, run **Verify** from the bundle. It sends a refresh without changing playback.
 
 ## Resume from your phone
 
