@@ -1,4 +1,4 @@
-importScripts('protocol.js','discovery.js','artwork.js','recovery.js');
+importScripts('protocol.js','discovery.js','artwork.js','recovery.js','sleep-timer.js');
 const HOST='com.phoneboxcommunity.musicdeck';
 const MUSIC='https://music.youtube.com/';
 let link=null, request=null,tickBusy=false,timer=null,lastSent=0,lastCore='',lastStatus='';
@@ -58,6 +58,66 @@ async function rememberCheckpoint(sample,onePlayer,config,generation,epoch){
   }).catch(()=>{});
   await checkpointWrites;
 }
+// Sleep timer data is scoped to this Chrome session, not persisted on disk.
+const SLEEP_ALARM='music-deck-sleep';
+let sleepRecord=null,sleepLoaded=false,sleepEpoch=0;
+async function loadSleep(){
+  if(sleepLoaded)return;
+  sleepLoaded=true;
+  if(!chrome.alarms||!chrome.storage.session.get)return;
+  try{
+    const {sleepTimer}=await chrome.storage.session.get('sleepTimer');
+    if(MusicSleepTimer.valid(sleepTimer)){
+      sleepRecord=sleepTimer;
+      await chrome.alarms.create(SLEEP_ALARM,{when:sleepRecord.deadline});
+    }
+  }catch{sleepRecord=null;}
+}
+async function setSleep(record){
+  sleepEpoch++;
+  sleepRecord=null;
+  // Remove existing state before arming; failure must not preserve an old timer.
+  await chrome.storage.session.set({sleepTimer:null});
+  await chrome.alarms.clear(SLEEP_ALARM);
+  if(record){
+    await chrome.storage.session.set({sleepTimer:record});
+    try{await chrome.alarms.create(SLEEP_ALARM,{when:record.deadline});}
+    catch(e){await chrome.storage.session.set({sleepTimer:null});throw e;}
+    sleepRecord=record;
+  }
+  lastSent=0;
+}
+function timerState(sample,tabId){
+  return {...sample,cap:{...sample.cap,sleepTimer:!!chrome.alarms&&Number.isInteger(tabId)&&sample.cap?.play===true},
+    sleepDeadline:sleepRecord&&sleepRecord.tabId===tabId?sleepRecord.deadline:0};
+}
+async function checkSleep(config,tabs,tab){
+  if(!sleepRecord)return;
+  const record=sleepRecord, now=Date.now(), generation=tabGeneration;
+  const decision=MusicSleepTimer.decide(record,{profile:config.profile||'',enabled:config.enabled===true,
+    tabId:tab?.id,sample:tab?.sample,now,stillOpen:tabs.some(t=>t.id===record.tabId)});
+  if(decision==='pending'||decision==='wait')return;
+  // Consume before performing an operation. A suspended or disconnected
+  // worker must never retry a potentially completed pause.
+  await setSleep(null);
+  if(decision!=='pause'||generation!==tabGeneration||queued||resume)return;
+  const epoch=sleepEpoch;
+  const current=await chrome.storage.local.get(['enabled','port','profile']);
+  if(current.enabled!==true||(current.profile||'')!==record.profile||
+    checkedPort(current.port)!==checkedPort(config.port)||epoch!==sleepEpoch)return;
+  const live=await tabsNow();
+  if(tabKey(live)!==tabKey(tabs)||generation!==tabGeneration||queued||resume)return;
+  const selected=await discover(live);
+  if(epoch!==sleepEpoch||generation!==tabGeneration||queued||resume||
+    MusicSleepTimer.decide(record,{profile:current.profile||'',enabled:true,tabId:selected?.id,
+      sample:selected?.sample,now:Date.now(),stillOpen:true})!=='pause')return;
+  // The content listener rechecks the actual capture and pauses only the
+  // current video. No toggle and no retry on loss of confirmation.
+  await Promise.race([chrome.tabs.sendMessage(record.tabId,{type:'sleepPause',rev:selected.sample.rev,
+    deadline:record.deadline,profile:record.profile,port:checkedPort(config.port)},{frameId:0}).catch(()=>false),sleep(3000)]);
+  lastSent=0;
+}
+chrome.alarms?.onAlarm.addListener(alarm=>{if(alarm.name===SLEEP_ALARM){rescan=true;void tick();}});
 let missingSince=null;
 let lastClock=null;
 // Slow failed background exchanges, not live commands or manual setup checks.
@@ -267,11 +327,11 @@ async function discover(tabs){
 }
 async function publish(sample,port,tabId){
   const op=MusicProtocol.unpack(sample.ack?.token)?.op;
-  if(op===MusicProtocol.OP.PLAYER||op===MusicProtocol.OP.RESUME)
+  if(op===MusicProtocol.OP.PLAYER||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0))
     controllerAck={ack:sample.ack,until:Date.now()+17000};
   MusicArtwork.fillMissing(tabId,sample);
   if(activeTrace)activeTrace.step='publish';
-  const reply=await native({op:'publish',port,state:MusicArtwork.project(sample),commandSent:activeTrace?.sent,commandToken:activeTrace?.token});
+  const reply=await native({op:'publish',port,state:MusicArtwork.project(timerState(sample,tabId)),commandSent:activeTrace?.sent,commandToken:activeTrace?.token});
   if(!reply?.ok)throw Error(reply?.error||'Could not return command result.');
   if(activeTrace&&sample.ack?.token===activeTrace.token)
     trace('result',sample.ack.status==='ok'?null:failureCode(sample.ack.detail),activeTrace.token);
@@ -296,7 +356,7 @@ async function dispatch(token,target,sent=Date.now()){
   const live=await tabsNow();
   if(tabKey(live)!==target.key)return trace('discard','players_changed',token);
   const current=live.length>1?await discover(live):null;
-  const config=await chrome.storage.local.get(['enabled','port']);
+  const config=await chrome.storage.local.get(['enabled','port','profile']);
   const age=Date.now()-sent;
   if(config.enabled!==true||checkedPort(config.port)!==target.port||age< -50||age>=7000||!link)
     return trace('discard',age< -50||age>=7000?'expired':'connection_changed',token);
@@ -307,6 +367,23 @@ async function dispatch(token,target,sent=Date.now()){
     return;
   }
   if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId))return trace('discard','ambiguous_player',token);
+  if(cmd.op===MusicProtocol.OP.REFRESH&&cmd.arg>0){
+    const fresh=current||await discover(live),sample=fresh?.sample;
+    if(!chrome.alarms||fresh?.id!==target.tabId||sample?.rev!==cmd.rev||sample.cap?.play!==true)
+      return trace('discard','stale_player',token);
+    const record=cmd.arg===1?null:MusicSleepTimer.start(cmd.arg,target.tabId,config.profile||'',Date.now());
+    if(cmd.arg!==1&&!record)return;
+    const epoch=sleepEpoch,generation=tabGeneration;
+    const latest=await chrome.storage.local.get(['enabled','port','profile']);
+    if(epoch!==sleepEpoch||generation!==tabGeneration||source!==target||latest.enabled!==true||
+      checkedPort(latest.port)!==target.port||(latest.profile||'')!==(config.profile||''))return;
+    const rotated=await applyTo(target.tabId,MusicProtocol.pack(cmd.rev,MusicProtocol.OP.REFRESH,0));
+    if(rotated?.ack?.status!=='ok'||rotated.rev===cmd.rev||epoch!==sleepEpoch||generation!==tabGeneration||source!==target)return;
+    let detail='';
+    try{await setSleep(record);}catch{detail='Sleep timer could not be saved.';}
+    await publish({...rotated,ack:{token,status:detail?'error':'ok',detail}},target.port,target.tabId);
+    return;
+  }
   const updated=await applyTo(target.tabId,token);
   if(updated?.schema===2&&source===target)await publish(updated,target.port,target.tabId);
   else trace('discard',updated?'source_changed':'no_reply',token);
@@ -509,6 +586,9 @@ async function tick(){
   if(tickBusy)return;tickBusy=true;
   rescan=false;
   try {
+    await loadSleep();
+    if(sleepRecord&&(resume||queued)&&Date.now()>=sleepRecord.deadline)
+      await setSleep(null);
     if(resume){
       const event=resume;resume=null;
       await execute(event,()=>resumePlayer(event));
@@ -521,13 +601,16 @@ async function tick(){
     }
     const epoch=checkpointGeneration;
     const config=await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','resumeCheckpoint']);
-    if(config.enabled!==true)return;
-    if(retryWaiting())return;
+    if(config.enabled!==true){if(sleepRecord)await setSleep(null);return;}
+    if(retryWaiting()&&!sleepRecord)return;
     const port=checkedPort(config.port);
     const generation=tabGeneration;
     const tabs=await tabsNow(),key=tabKey(tabs);
     const tab=await discover(tabs);
     if(generation!==tabGeneration)return;
+    const previousSleep=sleepRecord;
+    if(previousSleep){await checkSleep(config,tabs,tab);if(previousSleep!==sleepRecord){rescan=true;return;}}
+    if(config.enabled!==true||generation!==tabGeneration||retryWaiting())return;
     // A navigation can temporarily detach the content script or empty the
     // player bar. Retry briefly while this exact tab is still open. Do not
     // extend the last heartbeat or delay a genuine tab close.
@@ -542,8 +625,8 @@ async function tick(){
     if(controllerAck?.until>Date.now())sample.ack=controllerAck.ack;
     if(sample.signedOut&&!sample.track?.title)sample.notice='Sign in to YouTube Music on your computer.';
     MusicArtwork.fillMissing(tab?.id,sample);
-    const rendered=MusicArtwork.project(sample);
-    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version]);
+    const rendered=MusicArtwork.project(timerState(sample,tab?.id));
+    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline]);
     const moving=sample.playback==='playing'||sample.playback==='buffering';
     // Send seeks and restarts promptly even if the same song repeats.
     const jumped=moving&&lastClock&&Math.abs(sample.position-lastClock.position-
@@ -604,6 +687,7 @@ async function configure(message) {
   await checkpointWrites;
   if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port||(old.profile||'')!==profile)){
     await chrome.storage.local.set({enabled:false});await stop(old.port);
+    if(chrome.alarms)await setSleep(null);
   }
   if(!message.enabled||(old.profile||'')!==profile)await clearAffinity();
   const recover=message.enabled===true&&message.launch!==false&&message.restorePosition===true;
@@ -691,6 +775,7 @@ async function initialize(){
   if(config.resumeCheckpoint&&(!checkpointEnabled(config)||!MusicRecovery.valid(config.resumeCheckpoint,config.profile||'',Date.now())))
     await chrome.storage.local.set({resumeCheckpoint:null});
   if(enabled===true){await restoreAffinity();start();return;}
+  if(chrome.alarms)await setSleep(null).catch(()=>{});
   if(enabled!==undefined){await clearAffinity();return;}
   try{
     const setup=await native({op:'setup'});
