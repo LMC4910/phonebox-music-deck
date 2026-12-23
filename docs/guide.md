@@ -9,6 +9,8 @@ Start with the [installation steps](../README.md#installation). The instructions
 3. Use the Chrome profile where you listen to music. Follow the approval method shown in setup. For a store-enabled build, open the store link in Google Chrome and approve the extension. For the bundled copy, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose the folder shown. An upgrade keeps your existing approval method. Avoid installing a second copy.
 4. Open one YouTube Music player and choose a song. Select **Test connection** to send a refresh through PhoneBox. Finish setup and open Music Deck on your phone.
 
+Setup, repair and uninstall check the exact Agent release before reading internal settings, before writing them, and on readback. The catalog-readiness candidate targets Agent 0.13.0. See the [qualification checklist](community-addon.md). If your Agent is not supported, use a Music Deck build validated for it or manage the Music Deck page and shortcut in PhoneBox Settings. Never downgrade PhoneBox to an older, vulnerable release for Music Deck. **Verify** does not edit settings, but also checks the Agent release before invoking the shortcut.
+
 ![Music Deck desktop installer with an example custom port](images/installer.png)
 
 **Finish later** closes setup without undoing an installation. The local setup page expires after 15 minutes. You can run Install again. For unattended setup, pass `--quiet` and optionally `--port 9876` to the installer. This skips the graphical steps. Chrome approval is still required.
