@@ -33,6 +33,8 @@ class MockAgent(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(value).encode())
 
     def do_GET(self):
+        if self.path == '/api/info':
+            return self.respond({'version': '0.13.0'})
         self.respond(settings if self.path == '/api/settings' else {'data': push})
 
     def do_PUT(self):
