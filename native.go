@@ -406,7 +406,46 @@ func (c *channel) write(msg object) error {
 	_, e = c.out.Write(b)
 	return e
 }
+var errProfileConflict = errors.New("Another Chrome profile is already connected. Disable Music Deck in that profile and retry.")
+
+const ownerLock = "live-owner.lock"
+
+func claimNativeOwner() (func(), error) {
+	if info, err := os.Lstat(ownerLock); err == nil && !info.Mode().IsRegular() {
+		return nil, errors.New("invalid native owner lock")
+	}
+	file, err := os.OpenFile(ownerLock, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockNativeOwner(file); err != nil {
+		file.Close()
+		return nil, err
+	}
+	// A pre-lock release might still be running during an upgrade. Never
+	// overwrite a proven live endpoint even if it doesn't hold this lease.
+	if address, err := os.ReadFile(endpointFile); err == nil && endpointPattern.Match(address) {
+		if conn, err := net.DialTimeout("unix", string(address), 300*time.Millisecond); err == nil {
+			conn.Close()
+			file.Close()
+			return nil, errProfileConflict
+		}
+	}
+	var once sync.Once
+	return func() { once.Do(func() { file.Close() }) }, nil
+}
+
 func (c *channel) listen() (func(), error) {
+	release, err := claimNativeOwner()
+	if err != nil {
+		return nil, err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			release()
+		}
+	}()
 	var nonce [16]byte
 	if _, e := rand.Read(nonce[:]); e != nil {
 		return nil, e
@@ -443,12 +482,16 @@ func (c *channel) listen() (func(), error) {
 			conn.Close()
 		}
 	}()
+	keep = true
 	return func() {
 		ln.Close()
+		// Keep ownership until the old snapshot is retired; the next
+		// profile cannot publish and then be overwritten by our standby.
 		if addr, _ := os.ReadFile(endpointFile); string(addr) == name {
 			os.Remove(endpointFile)
 			c.standby()
 		}
+		release()
 	}, nil
 }
 
@@ -545,6 +588,22 @@ func host(cfg installation, origin string, in io.Reader, out io.Writer) error {
 	}
 	c := channel{out: out, installed: cfg}
 	closeListener, e := c.listen()
+	if errors.Is(e, errProfileConflict) {
+		// Read one framed request, then return a clear, redacted diagnostic.
+		// This profile must not touch endpoint, Agent settings or player state.
+		var size uint32
+		if err := binary.Read(in, binary.LittleEndian, &size); err != nil {
+			return err
+		}
+		if size == 0 || size > 100000 {
+			return errors.New("invalid native frame")
+		}
+		if _, err := io.CopyN(io.Discard, in, int64(size)); err != nil {
+			return err
+		}
+		logs.write(logEntry{Event: "bridge.profile_conflict", Reason: "profile_conflict"})
+		return c.write(object{"ok": false, "error": errProfileConflict.Error()})
+	}
 	if e != nil {
 		return e
 	}

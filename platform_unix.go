@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"syscall"
 )
 
 func chromeHome() string { p, _ := locations(); return filepath.Dir(filepath.Dir(p.manifest)) }
@@ -93,4 +94,16 @@ func reveal(folder string) {
 	} else {
 		exec.Command("xdg-open", folder).Run()
 	}
+}
+
+
+// The OS releases the lease automatically if the native host dies.
+func lockNativeOwner(file *os.File) error {
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+			return errProfileConflict
+		}
+		return err
+	}
+	return nil
 }
