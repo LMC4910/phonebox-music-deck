@@ -8,6 +8,21 @@ let desktopVersion='';
 let musicTabs=new Set();
 let missingSince=null;
 let lastClock=null;
+// Slow failed background exchanges, not live commands or manual setup checks.
+// Use a short capped delay so restarting the Agent recovers without user action.
+let retryAt=0,retryFailures=0;
+const MAX_RETRY_DELAY=8000;
+function resetRetry(){retryAt=0;retryFailures=0;}
+function scheduleRetry(){
+  const delay=Math.min(MAX_RETRY_DELAY,2000*2**Math.min(retryFailures++,2));
+  retryAt=Date.now()+delay;
+  return delay;
+}
+function retryWaiting(){
+  const remaining=retryAt-Date.now();
+  // A backwards wall-clock adjustment must not strand the player indefinitely.
+  return remaining>0&&remaining<=MAX_RETRY_DELAY;
+}
 let launchUntil=0;
 // The bridge may be the part that failed. Keep a short independent history
 // across extension reloads, without player data or raw exception messages.
@@ -421,6 +436,7 @@ async function tick(){
     }
     const config=await chrome.storage.local.get(['enabled','port','launch','profile']);
     if(config.enabled!==true)return;
+    if(retryWaiting())return;
     const port=checkedPort(config.port);
     const generation=tabGeneration;
     const tabs=await tabsNow(),key=tabKey(tabs);
@@ -453,6 +469,7 @@ async function tick(){
     }
     const res=await native({op:'exchange',port,stream:true,active:valid,wake,profile:config.profile||'',state:shouldPost?rendered:null});
     if(!res?.ok)throw Error(res?.error || 'The bridge returned an error.');
+    resetRetry();
     if(lastFailure){trace('reconnected');lastFailure='';}
     if((res.desktopVersion||'')!==desktopVersion){
       desktopVersion=res.desktopVersion||'';
@@ -475,7 +492,12 @@ async function tick(){
     await report(sample.state==='multiple-sources'?'Choose your player in Music Deck.':valid?
       (res.stream?'Connected to PhoneBox · Live commands'+covers:'Connected · Compatibility mode. Reload the updated extension.') :
       (wake?'Standby · Tap Resume music on your phone.':'Open YouTube Music in this profile.'));
-  } catch(e){lastSent=0;trace('exchange',failureCode(e.message));await report(MusicProtocol.clean(e.message,150) || 'Bridge unavailable.');}
+  } catch(e){
+    lastSent=0;
+    const delay=scheduleRetry();
+    trace('exchange',failureCode(e.message));
+    await report((MusicProtocol.clean(e.message,125)||'Bridge unavailable.')+' Retrying in '+delay/1000+'s.');
+  }
   finally{tickBusy=false;if(rescan||resume||queued)void tick();else reloadWhenIdle();}
 }
 function start(){if(!timer)timer=setInterval(tick,1100);void tick();}
@@ -484,7 +506,7 @@ async function stop(oldPort){
   // Do not interrupt an already confirmed write mid-flight.
   for(let i=0;tickBusy&&i<85;i++)await new Promise(r=>setTimeout(r,100));
   try{await native({op:'clear',port:checkedPort(oldPort)});}catch{}
-  drop();lastSent=0;lastCore='';MusicArtwork.clear();
+  drop();lastSent=0;lastCore='';resetRetry();MusicArtwork.clear();
 }
 async function configure(message) {
   const old=await chrome.storage.local.get(['enabled','port']);
@@ -496,7 +518,7 @@ async function configure(message) {
   }
   await chrome.storage.local.set({enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile});
   trace(message.enabled===true?'controls.enabled':'controls.disabled');
-  if(message.enabled===true)start();
+  if(message.enabled===true){resetRetry();start();}
   return {};
 }
 async function readDiagnostics(){
@@ -530,6 +552,7 @@ async function checkSetup(message){
     const op=repair?'repairSetup':'checkSetup';
     const result=await native({op,port,repairVersion:repair?message.repairVersion:undefined},repair?14000:6500);
     if(result?.error==='invalid bridge message')return {error:'Run the latest desktop installer, then reload Music Deck.'};
+    if(retryFailures&&(result?.ok===true||result?.missing)){resetRetry();rescan=true;}
     return result;
   }catch{
     return {error:'Chrome could not reach the desktop bridge. Run Install, then reload Music Deck.'};
