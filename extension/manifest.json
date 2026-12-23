@@ -16,7 +16,7 @@
     "run_at": "document_idle"
   },{
     "matches": ["https://music.youtube.com/*"],
-    "js": ["protocol.js", "provider.js", "content.js"],
+    "js": ["protocol.js", "recovery.js", "provider.js", "content.js"],
     "run_at": "document_idle"
   }]
 }

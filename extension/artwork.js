@@ -152,7 +152,8 @@ globalThis.MusicArtwork=(()=>{
       if(keep)remaining-=thumbnail.length;
       return {...row,art:keep?thumbnail:''};
     });
-    return {...sample,art,rows};
+    const {recoveryIdentity,...panel}=sample;
+    return {...panel,art,rows};
   }
   return {project,fillMissing,get version(){return version;},clear(){queue=null;cache.clear();version++;}};
 })();
