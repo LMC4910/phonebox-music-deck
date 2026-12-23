@@ -143,7 +143,14 @@ async function main(){
     assert.match(status,/start PhoneBox on port/i);
     assert.notEqual(received.rev,offlineRevision);
     server.listen(agentPort,'127.0.0.1');await once(server,'listening');
-    await tick();
+    // The worker intentionally skips background exchange attempts during its
+    // retry backoff. This fixture drives the interval manually; allow the
+    // capped retry window, then assert the actual recovered state and host.
+    const recoveryDeadline=performance.now()+11000;
+    while(!/Live commands/.test(status||'')&&performance.now()<recoveryDeadline){
+      await tick();
+      if(!/Live commands/.test(status||''))await delay(100);
+    }
     assert.match(status,/Live commands/);
     assert.equal(received.rev,offlineRevision);
     assert.equal(rev,offlineRevision);
