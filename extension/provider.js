@@ -145,9 +145,33 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     const buttons=qa(box,'button[aria-label="Search"]').filter(visible);
     return {input,button:buttons.length===1?buttons[0]:null};
   }
+  const libraryRoutes={28:'/library',29:'/playlist?list=LM',30:'/library/playlists',31:'/library/albums'};
+  function libraryURL(anchor){
+    try{
+      const url=new URL(anchor?.getAttribute('href'),'https://music.youtube.com/');
+      if(url.origin!=='https://music.youtube.com'||url.hash)return null;
+      if(['/library','/library/playlists','/library/albums','/library/songs'].includes(url.pathname)&&!url.search)return {kind:'library',path:url.pathname};
+      if(url.pathname==='/playlist'&&/^[A-Za-z0-9_-]{2,100}$/.test(url.searchParams.get('list'))&&[...url.searchParams.keys()].length===1)
+        return {kind:'playlist',path:url.pathname+url.search};
+      if(/^\/browse\/MPREb[A-Za-z0-9_-]{1,90}$/.test(url.pathname)&&!url.search)return {kind:'album',path:url.pathname};
+    }catch{}
+    return null;
+  }
+  function libraryLinks(){
+    // Only actual visible links to the exact fixed library routes. No data
+    // endpoints, account IDs, arbitrary URI or desktop commands.
+    const anchors=qa(doc,'ytmusic-guide-entry-renderer a[href], ytmusic-nav-bar a[href], ytmusic-chip-cloud-chip-renderer a[href], ytmusic-two-row-item-renderer a[href], ytmusic-responsive-list-item-renderer a[href]').filter(visible);
+    const links={};
+    for(const [arg,path] of Object.entries(libraryRoutes)){
+      const candidates=anchors.filter(a=>libraryURL(a)?.path===path);
+      if(candidates.length)links[arg]=candidates[0];
+    }
+    return links;
+  }
   function resultRows(){
-    if(doc.location?.pathname!=='/search'&&doc.location?.pathname!=='/library')return [];
-    const root=Q(doc,doc.location.pathname==='/search'?'ytmusic-search-page':'ytmusic-browse-response');
+    const path=doc.location?.pathname||'';
+    if(path!=='/search'&&!/^\/library(?:\/(?:playlists|albums|songs))?$/.test(path)&&path!=='/playlist'&&!/^\/browse\/MPREb[A-Za-z0-9_-]+$/.test(path))return [];
+    const root=Q(doc,path==='/search'?'ytmusic-search-page':'ytmusic-browse-response');
     const nodes=qa(root,'ytmusic-responsive-list-item-renderer').filter(visible),seen=new Set(),results=[];
     if(catalogFence){
       if(doc.location.pathname!=='/search'||new URLSearchParams(doc.location.search).get('q')!==catalogFence.query)return [];
@@ -173,6 +197,21 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       results.push({row,id:ids[0],title,artist:text(row,'.secondary-flex-columns, .subtitle'),
         menu:menu.length===1?menu[0]:null});
       if(results.length>=12)break;
+    }
+    // Collections are local navigational links; their IDs stay in this
+    // provider and are never accepted from the phone.
+    if(path!=='/search'&&results.length<12){
+      const cards=[...nodes,...qa(root,'ytmusic-two-row-item-renderer').filter(visible)];
+      for(const row of cards){
+        const choices=qa(row,'a[href]').map(a=>({a,target:libraryURL(a)})).filter(x=>x.target&&x.target.kind!=='library');
+        const paths=[...new Set(choices.map(x=>x.target.path))];
+        if(paths.length!==1||seen.has(paths[0]))continue;
+        const choice=choices.find(x=>clean(x.a.textContent));
+        if(!choice)continue;
+        const title=clean(choice.a.textContent);seen.add(paths[0]);
+        results.push({id:paths[0],kind:choice.target.kind,row,link:choice.a,title,artist:text(row,'.subtitle, .secondary-flex-columns')});
+        if(results.length>=12)break;
+      }
     }
     return results;
   }
@@ -238,19 +277,19 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     const menuButtons=identified?qa(bar,'ytmusic-menu-renderer button').filter(b=>enabled(b)&&b.isConnected&&
       b.getClientRects?.().length>0&&b.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})!==false):[];
     const radio=menuButtons.length===1?menuButtons[0]:null;
-    const search=searchBox(),catalog=resultRows();
-    const cap={catalogSearch:!!search,like:!!like,radio:!!radio,refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
+    const search=searchBox(),catalog=resultRows(),library=libraryLinks();
+    const cap={catalogSearch:!!search,libraryHome:!!library[28],libraryLiked:!!library[29],libraryPlaylists:!!library[30],libraryAlbums:!!library[31],like:!!like,radio:!!radio,refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
       seek:timing.source!=='pending'&&timing.duration>0&&(timing.seek===true||!!video&&Number.isFinite(video.currentTime)), volume:!!video,
       shuffle:enabled(buttons.shuffle), repeat:enabled(buttons.repeat)};
     const queueMode=currentIndex>=0?'up-next':'loaded';
     const state=!title?'waiting':!rows.length?'queue-unavailable':'ready';
     const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,like?.status,
-      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),catalog.map(r=>[r.id,r.title,r.artist,!!r.menu]),cap]);
+      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),catalog.map(r=>[r.id,r.kind,r.title,r.artist,!!r.menu,!!r.link]),cap]);
     if(sig!==signature){rev=rev===MAX_REV ? 1 : rev+1;signature=sig;queueRev=rev;}
     // Exact queue entry is an internal checkpoint identity, never a panel field.
     const recoveryIdentity=model?.order==='player'&&!model.ad&&model.video&&model.entry&&selected?.videoId===model.video&&
       selected.entryId===model.entry&&all.filter(r=>r.entryId===model.entry).length===1?{video:model.video,entry:model.entry}:null;
-    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,liked:like?.status==='LIKE',catalog:catalog.map(r=>({title:r.title,artist:r.artist,add:!!r.menu&&projected&&!!selected})),
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,liked:like?.status==='LIKE',catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!selected,open:!!r.link})),
       hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
       queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
       queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
@@ -269,7 +308,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
           play:r!==selected&&!!r.play,remove:!!selected&&r!==selected&&enabled(r.menu),move:!!selected&&r!==selected&&(r.direct||!!r.handle)};
       }),
       ack,art,observedAt:Date.now()};
-    return {payload,rows,all,video,buttons,like,radio,search,catalog,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
+    return {payload,rows,all,video,buttons,like,radio,search,catalog,library,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
   }
   function locationKey(){return doc.location?.pathname + (doc.location?.search || '');}
   // Library and playlist removal can appear in the same popup. Match the
@@ -439,6 +478,15 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       switch(op){
         case OP.REFRESH: {
           if(arg===0)break;
+          if(arg>=28&&arg<=31){
+            const a=s.library[arg],target=libraryURL(a);
+            if(!target||target.path!==libraryRoutes[arg]||!visible(a))throw Error('Library navigation unavailable in this layout.');
+            if(locationKey()===target.path)break;
+            click(a);
+            if(!await confirm(()=>locationKey()===target.path))throw Error('Library navigation was not confirmed.');
+            catalogFence=null;
+            break;
+          }
           if(arg>=16&&arg<=27){
             const index=arg-16,target=s.catalog[index],view=s.payload.catalog[index];
             if(!view?.add||!target?.menu||visibleActions().length)throw Error('Catalog add is unavailable. Close any open menu.');
@@ -500,6 +548,20 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
             const t=snapshot();
             return t.activeVideo===identity&&t.payload.trackSerial===s.payload.trackSerial&&t.payload.cap.like&&t.payload.liked===want;
           }))throw Error('The player did not confirm the like change.');
+          break;
+        }
+        case OP.PLAYER: {
+          // Low player indices are handled by the worker. High indices
+          // represent only visible catalog collection navigation.
+          if(arg<16||arg>=28)throw Error('Invalid library selection.');
+          const target=s.catalog[arg-16],link=target?.link;
+          if(!link||!visible(link)||libraryURL(link)?.path!==target.id)throw Error('Collection unavailable.');
+          const t=snapshot();
+          if(t.payload.rev!==cmd.rev||t.catalog[arg-16]?.id!==target.id||t.catalog[arg-16]?.link!==link)
+            throw Error('Collection changed. Refresh and try again.');
+          click(link);
+          if(!await confirm(()=>locationKey()===target.id))throw Error('Collection navigation was not confirmed.');
+          catalogFence=null;
           break;
         }
         case OP.PAGE:
