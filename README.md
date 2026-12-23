@@ -80,7 +80,7 @@ The build writes the archives and checksums to `dist/1.0.0/`. See [Contributing]
 | The queue is missing or editing is disabled | Open **Up next** on the computer. Music Deck pauses edits when the current row is ambiguous or the player lacks matching controls. |
 | Setup cannot reach PhoneBox | The default port is `8765`. For a custom port, pass `--port 9876` to Install using your actual port, then match it in the popup. |
 
-**Upgrade** by running the new bundle’s installer. Use **Reload Music Deck** in the popup if Chrome still shows the old version. **Uninstall** by turning off **PhoneBox controls** and selecting **Save changes**, running the bundle’s uninstaller with PhoneBox Agent open, then removing the extension in Chrome. The [user guide](docs/guide.md) covers launch behavior, queue limits, installation folders and recovery.
+**Upgrade** by running the new bundle’s installer. Use **Reload Music Deck** in the popup if Chrome still shows the old version. **Uninstall** by turning off **PhoneBox controls** and selecting **Save changes**, running the bundle’s uninstaller with PhoneBox Agent open under the same desktop user that installed Music Deck, then removing the extension in Chrome. The installer registers the Chrome native messaging host `com.phoneboxcommunity.musicdeck` for the current desktop user (on Windows, `HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.phoneboxcommunity.musicdeck`). A successful uninstall removes that registration and its native host manifest, along with the Music Deck page and shortcut. Older external beta folders and local logs may remain. The [user guide](docs/guide.md) covers launch behavior, queue limits, installation folders and recovery.
 
 ## How it works
 
