@@ -48,7 +48,7 @@ func validToken(n int64) bool {
 	case 2, 3, 5, 6, 13:
 		return arg == 0
 	case 12:
-		return arg < 30
+		return arg < 42
 	case 14:
 		return true
 	case 15:
@@ -56,7 +56,7 @@ func validToken(n int64) bool {
 	case 4, 7:
 		return arg <= 100
 	case 8, 9:
-		return arg < 30
+		return arg < 42
 	case 10:
 		return arg/32 < 30 && arg%32 < 30 && arg/32 != arg%32
 	}
@@ -110,7 +110,7 @@ func sanitize(s object) ([]byte, error) {
 	for _, k := range []string{"title", "artist", "album"} {
 		track[k] = clean(obj(s["track"])[k], 130)
 	}
-	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums", "lyrics", "upNext"} {
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums", "lyrics", "upNext", "recent"} {
 		cap[k] = obj(s["cap"])[k] == true
 	}
 	out["track"] = track
@@ -250,6 +250,27 @@ func sanitize(s object) ([]byte, error) {
 			}
 		}
 		out["catalog"] = results
+	}
+	if cap["recent"] == true {
+		if rev, ok := s["recentRev"].(float64); ok && rev >= 1 && rev <= 30000000 && rev == float64(int(rev)) {
+			out["recentRev"] = rev
+			if items, ok := s["recentTracks"].([]any); ok {
+				rows := []object{}
+				for _, item := range items {
+					row := obj(item)
+					title := clean(row["title"], 130)
+					if title == "" {
+						rows = []object{}
+						break
+					}
+					rows = append(rows, object{"title": title, "artist": clean(row["artist"], 130)})
+					if len(rows) >= 12 {
+						break
+					}
+				}
+				out["recentTracks"] = rows
+			}
+		}
 	}
 	out["notice"] = clean(s["notice"], 150)
 	out["canWake"] = s["canWake"] == true
