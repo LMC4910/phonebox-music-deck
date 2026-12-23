@@ -223,5 +223,42 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     }
     assert.deepEqual(await page.evaluate(()=>removals),[41,42,43]);
     console.log('German, Spanish and Hindi menu actions removed the exact rows in the isolated player.');
+    // Actual browser media element and isolated Chrome worlds for the
+    // optional second provider. The media is a locally generated silent WAV,
+    // not a real account or commercial track.
+    const videoPage=await browser.newPage();
+    const samples=16000*6, wav=Buffer.alloc(44+samples*2);
+    wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVE',8);wav.write('fmt ',12);wav.writeUInt32LE(16,16);
+    wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);
+    wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(samples*2,40);
+    await videoPage.route('**/*',route=>route.fulfill({contentType:'text/html',body:
+      '<ytd-watch-metadata><h1>Sample browser video</h1></ytd-watch-metadata><div id="movie_player"><video class="html5-main-video" muted preload="auto" src="data:audio/wav;base64,'+wav.toString('base64')+'"></video></div>'}));
+    await videoPage.goto('https://www.youtube.com/watch?v=abcdefghij0');
+    await videoPage.waitForFunction(()=>document.querySelector('video').readyState>=3);
+    await videoPage.evaluate(()=>{window.actualVideo='abcdefghij0';document.querySelector('#movie_player').getVideoData=()=>({video_id:actualVideo});});
+    await videoPage.addScriptTag({content:script('youtube-page')});
+    const videoSession=await videoPage.context().newCDPSession(videoPage);
+    const tree=await videoSession.send('Page.getFrameTree');
+    const isolated=await videoSession.send('Page.createIsolatedWorld',{frameId:tree.frameTree.frame.id,worldName:'video-deck'});
+    const videoRun=async expression=>{
+      const {result,exceptionDetails}=await videoSession.send('Runtime.evaluate',{contextId:isolated.executionContextId,expression,returnByValue:true,awaitPromise:true});
+      if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text);
+      return result.value;
+    };
+    await videoRun(script('protocol')+'\n'+script('youtube-provider')+'\n'+script('player-adapters')+'\nglobalThis.videoProvider=MusicProviderAdapters.create(document,()=>null);void 0');
+    const videoSnapshot=await videoRun('videoProvider.capture()');
+    assert.equal(videoSnapshot.provider,'YouTube');assert.equal(videoSnapshot.cap.play,true);
+    assert.equal(videoSnapshot.rows.length,0);
+    const play=await videoRun('videoProvider.perform(MusicProtocol.pack(videoProvider.capture().rev,MusicProtocol.OP.PLAYBACK,1))');
+    assert.equal(play.ack.status,'ok',play.ack.detail);
+    const paused=await videoRun('videoProvider.perform(MusicProtocol.pack(videoProvider.capture().rev,MusicProtocol.OP.PLAYBACK,0))');
+    assert.equal(paused.ack.status,'ok',paused.ack.detail);
+    const seek=await videoRun('videoProvider.perform(MusicProtocol.pack(videoProvider.capture().rev,MusicProtocol.OP.SEEK,50))');
+    assert.equal(seek.ack.status,'ok',seek.ack.detail);
+    assert.ok(Math.abs(await videoPage.evaluate(()=>document.querySelector('video').currentTime)-3)<.2);
+    await videoPage.evaluate(()=>{actualVideo='abcdefghij1';});
+    assert.equal((await videoRun('videoProvider.capture()')).cap.play,false);
+    console.log('Optional YouTube adapter controlled a real isolated-world media element and refused mismatched video identity.');
+    await videoPage.close();
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

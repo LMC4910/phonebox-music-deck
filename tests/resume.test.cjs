@@ -108,7 +108,7 @@ test('extension reload reattaches a previously open player without launching or 
   const b=await browser([player]);
   assert.deepEqual(b.injections,[
     {target:{tabId:11,frameIds:[0]},world:'MAIN',files:['queue-page.js']},
-    {target:{tabId:11,frameIds:[0]},files:['protocol.js','recovery.js','provider.js','content.js']}
+    {target:{tabId:11,frameIds:[0]},files:['protocol.js','recovery.js','provider.js','player-adapters.js','content.js']}
   ]);
   await b.tick();
   assert.equal(b.latest().state,'ready');
@@ -123,10 +123,12 @@ test('extension reload reattaches a previously open player without launching or 
 test('duplicate content script loads install a single listener only at the music origin',()=>{
   const src=fs.readFileSync(__dirname+'/../extension/content.js','utf8');
   let listeners=0;
-  const ctx=vm.createContext({document:{},location:{origin:'https://i.ytimg.com'},createMusicProvider:()=>({}),
+  const location={origin:'https://i.ytimg.com',href:'https://i.ytimg.com/'},document={location};
+  const ctx=vm.createContext({document,location,URL,createMusicProvider:()=>({}),
     chrome:{runtime:{onMessage:{addListener(){listeners++;}},sendMessage:async()=>{}}}});
+  vm.runInContext(fs.readFileSync(__dirname+'/../extension/player-adapters.js','utf8'),ctx);
   vm.runInContext(src,ctx);assert.equal(listeners,0);
-  ctx.location.origin='https://music.youtube.com';
+  ctx.location.origin='https://music.youtube.com';ctx.location.href='https://music.youtube.com/';
   vm.runInContext(src,ctx);vm.runInContext(src,ctx);assert.equal(listeners,1);
 });
 test('an interrupted startup or ignored Play is retried once on the existing player',async()=>{

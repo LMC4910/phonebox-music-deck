@@ -96,7 +96,7 @@ const {version}=require('../extension/manifest.json');
     await page.fill('#port','9090');
     await page.evaluate(()=>storageChange({port:{newValue:1111}},'local'));
     await page.click('#save');
-    assert.deepEqual(await page.evaluate(()=>messages[0]),{type:'configure',enabled:true,port:9090,launch:true,profile:'Profile 1',restorePosition:false,recentHistory:false});
+    assert.deepEqual(await page.evaluate(()=>messages[0]),{type:'configure',enabled:true,port:9090,launch:true,profile:'Profile 1',restorePosition:false,recentHistory:false,youtubeWeb:false});
     assert.equal(await page.textContent('#save'),'Saved');
     const remember=page.getByRole('switch',{name:/Remember exact position/});
     assert.equal(await remember.isChecked(),false);

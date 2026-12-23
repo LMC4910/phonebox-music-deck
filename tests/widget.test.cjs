@@ -379,3 +379,14 @@ test('appearance controls stay local and swipe is opt-in, capability and revisio
   w.nodes.gestureArt.handlers.pointerdown(down);w.nodes.gestureArt.handlers.pointerup(up);
   assert.equal(w.calls.at(-1)[1],pack(19,OP.NEXT,0));
 });
+test('YouTube video uses explicit playback instead of Music Resume, and provider switch is revision bound',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  let state={schema:2,state:'queue-unavailable',provider:'YouTube',rev:31,observedAt:Date.now(),playback:'paused',canWake:false,
+    cap:{play:true,seek:true,volume:true,switchProvider:true},rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:state}});push();
+  assert.equal(w.nodes.shuffle.hidden,true);assert.equal(w.nodes.next.hidden,true);
+  assert.equal(w.nodes.switchProvider.hidden,false);
+  w.nodes.play.click();assert.equal(w.calls.at(-1)[1],pack(31,OP.PLAYBACK,1));
+  state={...state,rev:32,ack:{token:pack(31,OP.PLAYBACK,1),status:'ok'},playback:'playing'};push();
+  w.nodes.switchProvider.click();assert.equal(w.calls.at(-1)[1],pack(32,OP.PLAYER,42));
+});
