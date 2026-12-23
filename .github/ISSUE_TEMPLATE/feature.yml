@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement to Music Deck
+title: "[Feature] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Describe the listening or setup workflow and what is difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How would it work?
+      description: Include the player, desktop and paired panel involved, and the expected behavior.
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Data and privacy
+      description: Would this require a new permission, persistent history, account or external service?
