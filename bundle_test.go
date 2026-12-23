@@ -279,3 +279,25 @@ func TestStream(t *testing.T) {
 		t.Fatal("dead endpoint accepted command")
 	}
 }
+
+func TestSleepTimerProtocol(t *testing.T) {
+	for arg := int64(0); arg <= 8; arg++ {
+		if !validToken(16384 + 11*1024 + arg) {
+			t.Fatal("valid sleep timer preset rejected", arg)
+		}
+	}
+	if validToken(16384+11*1024+9) || validToken(16384+11*1024+1023) {
+		t.Fatal("invalid sleep timer preset")
+	}
+	state := object{"schema": 2.0, "state": "ready", "observedAt": 1700000000000.0, "sleepDeadline": 1700000300000.0,
+		"cap": object{"sleepTimer": true}, "sleepTimer": object{"profile": "PRIVATE", "tabId": 42}}
+	blob, e := sanitize(state)
+	if e != nil || !bytes.Contains(blob, []byte(`"sleepDeadline":1700000300000`)) || bytes.Contains(blob, []byte("PRIVATE")) {
+		t.Fatal("sleep timer projection", e, string(blob))
+	}
+	state["sleepDeadline"] = 1700008000000.0
+	blob, e = sanitize(state)
+	if e != nil || bytes.Contains(blob, []byte("sleepDeadline")) {
+		t.Fatal("invalid deadline forwarded", e, string(blob))
+	}
+}
