@@ -47,7 +47,7 @@ input:checked:before{background:var(--base);transform:translateX(16px)}
 input::placeholder{color:var(--muted)}
 p{margin:10px 0 0}
 code{font:inherit;color:var(--dim);overflow-wrap:anywhere}
-footer{border-top:1px solid var(--line);padding-top:16px;justify-content:space-between}
+footer{position:sticky;bottom:0;z-index:1;background:var(--base);border-top:1px solid var(--line);padding:12px 0 4px;justify-content:space-between}
 button{cursor:pointer;min-height:40px;padding:0 16px;border:0;border-radius:6px;font-weight:600;color:var(--base);background:var(--ink)}
 #check{flex:none;padding:0 10px;min-height:34px;font-size:12px;background:transparent;color:var(--ink);border:1px solid var(--off)}
 #check:hover{background:var(--field)}
@@ -89,7 +89,7 @@ button:disabled{opacity:.6;cursor:wait}
 <input type="checkbox" role="switch" id="enable"></label>
 <label class="toggle"><span><b>Launch on resume</b><small>Open Chrome and YouTube Music if they’re closed.</small></span>
 <input type="checkbox" role="switch" id="launch" checked></label>
-<label class="toggle"><span><b>Remember exact position</b><small>One track ID, queue entry and position, local for 24h. Only exact cold Resume.</small></span>
+<label class="toggle"><span><b>Remember exact position</b><small>Local track ID, queue entry and position for 24h. Exact cold Resume only.</small></span>
 <input type="checkbox" role="switch" id="restorePosition"></label>
 </div>
 <div class="connection">
