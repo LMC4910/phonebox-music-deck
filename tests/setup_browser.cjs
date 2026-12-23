@@ -37,6 +37,17 @@ const {version}=require('../extension/manifest.json');
     },version);
     await page.goto(pathToFileURL(path.resolve('extension/setup.html')).href);
     assert.equal(await page.textContent('#version'),'v'+version);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Connected'));
+    await page.evaluate(async()=>{document.activeElement?.blur();await document.fonts.ready;});
+    const collapsed=await page.screenshot({animations:'disabled',caret:'hide'});
+    await page.locator('details.history summary').click();
+    assert.equal(await page.isChecked('#recentHistory'),false);
+    assert.equal(await page.isChecked('#youtubeWeb'),false);
+    await page.locator('details.history summary').click();
+    await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0);});
+    const restored=await page.screenshot({animations:'disabled',caret:'hide'});
+    assert.ok(collapsed.equals(restored),'Setup screenshot changed after closing optional controls');
+
     let updateRequests=0;
     await page.route('https://api.github.com/**',r=>{updateRequests++;return r.fulfill({json:[{tag_name:'v9.1.0',draft:false,prerelease:false},{tag_name:'community-v9.2.0',draft:false,prerelease:true}],headers:{'Access-Control-Allow-Origin':'*'}});});
     await page.click('#version');

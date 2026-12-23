@@ -28,6 +28,10 @@ const path=require('node:path');
       assert.ok(metrics.height>60&&!metrics.overflow&&!metrics.moved&&!metrics.clipped);
       assert.equal(metrics.art,6);
     }
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(async()=>{document.activeElement?.blur();document.querySelector('#items').scrollTop=0;await document.fonts.ready;});
+    await page.waitForFunction(()=>[...document.images].every(img=>img.complete));
+    const standardBefore=await page.screenshot({animations:'disabled',caret:'hide'});
     // Verify every layout remains reachable and can be reversed at actual
     // phone sizes. Capture optional visual review artifacts.
     for(const layout of ['compact','full','landscape','artwork','standard']){
@@ -47,6 +51,10 @@ const path=require('node:path');
       if(layout==='full'||layout==='artwork')assert.equal(metric.queue,'none');
       if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-layout-'+layout+'.png'});
     }
+    await page.evaluate(async()=>{document.activeElement?.blur();document.querySelector('#items').scrollTop=0;await document.fonts.ready;});
+    await page.waitForFunction(()=>[...document.images].every(img=>img.complete));
+    const standardRestored=await page.screenshot({animations:'disabled',caret:'hide'});
+    assert.ok(standardBefore.equals(standardRestored),'Standard layout screenshot changed after restoring appearance');
     for(const id of ['seek','volume']){
       const control=page.locator('#'+id);
       assert.equal(await control.evaluate(el=>getComputedStyle(el.parentElement,'::after').backgroundImage),'none');
