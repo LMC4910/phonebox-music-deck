@@ -339,3 +339,16 @@ test('library buttons and collection opens are capability and revision gated',()
   w.nodes.catalogResults.children[0].children[1].click();
   assert.equal(w.calls.at(-1)[1],pack(9,OP.PLAYER,16));
 });
+test('lyrics control selects actual player view and does not display lyrics when disconnected',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  let s={schema:2,state:'ready',observedAt:Date.now(),rev:6,cap:{lyrics:true,upNext:true},rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:s}});push();
+  w.nodes.lyricsTrack.click();const token=pack(6,OP.PLAYER,28);assert.equal(w.calls.at(-1)[1],token);
+  s={...s,rev:7,lyricsOpen:true,lyricLine:'Sample active line',ack:{token,status:'ok'}};push();
+  assert.equal(w.nodes.lyricLine.textContent,'Sample active line');
+  assert.equal(w.nodes.lyricLine.hidden,false);
+  w.nodes.lyricsTrack.click();assert.equal(w.calls.at(-1)[1],pack(7,OP.PLAYER,29));
+  s={schema:2,state:'offline',observedAt:Date.now()+1};push();
+  assert.equal(w.nodes.lyricLine.hidden,true);
+  assert.doesNotMatch(w.nodes.lyricLine.textContent,/Sample active/);
+});
