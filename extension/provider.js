@@ -215,6 +215,29 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     }
     return results;
   }
+  let lyricTrack=null,oldLyricNodes=new Set(),previousLyricNodes=new Set();
+  function lyricsView(identity,serial,trackChanged){
+    const tabs=qa(doc,'ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role="tab"]').filter(visible);
+    const choice=name=>{
+      const matches=tabs.filter(t=>String(t.textContent||aria(t)).trim().toLowerCase()===name);
+      return matches.length===1?matches[0]:null;
+    };
+    const tab=choice('lyrics'),upNext=choice('up next');
+    const selected=t=>!!(t?.getAttribute('aria-selected')==='true'||t?.hasAttribute?.('selected')&&t.getAttribute('selected')!=='false');
+    const open=!!tab&&selected(tab);
+    const root=Q(doc,'ytmusic-player-lyrics-renderer, ytmusic-timed-lyrics-renderer');
+    const lines=qa(root,'ytmusic-timed-lyrics-line-renderer, [aria-current="true"]').filter(visible);
+    if(trackChanged&&lyricTrack!==null)oldLyricNodes=previousLyricNodes;
+    lyricTrack=serial;previousLyricNodes=new Set(lines);
+    const claimed=root?.getAttribute?.('video-id');
+    const marked=lines.filter(line=>line.getAttribute('aria-current')==='true'||line.hasAttribute?.('is-active')&&line.getAttribute('is-active')!=='false');
+    let line='';
+    if(open&&identity&&(!claimed||claimed===identity)&&marked.length===1&&(claimed===identity||!oldLyricNodes.has(marked[0]))){
+      line=clean(marked[0].textContent,240);
+      oldLyricNodes.clear();
+    }
+    return {tab,upNext,open,upNextOpen:!!upNext&&selected(upNext),line};
+  }
   function snapshot() {
     const bar=Q(doc,'ytmusic-player-bar'), video=Q(doc,'video.html5-main-video, ytmusic-player video');
     const meta=mediaSession();
@@ -278,18 +301,19 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       b.getClientRects?.().length>0&&b.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})!==false):[];
     const radio=menuButtons.length===1?menuButtons[0]:null;
     const search=searchBox(),catalog=resultRows(),library=libraryLinks();
-    const cap={catalogSearch:!!search,libraryHome:!!library[28],libraryLiked:!!library[29],libraryPlaylists:!!library[30],libraryAlbums:!!library[31],like:!!like,radio:!!radio,refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
+    const lyrics=lyricsView(identified?model.video:null,trackSerial,changed);
+    const cap={lyrics:!!lyrics.tab,upNext:!!lyrics.upNext,catalogSearch:!!search,libraryHome:!!library[28],libraryLiked:!!library[29],libraryPlaylists:!!library[30],libraryAlbums:!!library[31],like:!!like,radio:!!radio,refresh:true, play:!!video || enabled(buttons.playback), previous:enabled(buttons.previous), next:enabled(buttons.next),
       seek:timing.source!=='pending'&&timing.duration>0&&(timing.seek===true||!!video&&Number.isFinite(video.currentTime)), volume:!!video,
       shuffle:enabled(buttons.shuffle), repeat:enabled(buttons.repeat)};
     const queueMode=currentIndex>=0?'up-next':'loaded';
     const state=!title?'waiting':!rows.length?'queue-unavailable':'ready';
     const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,like?.status,
-      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),catalog.map(r=>[r.id,r.kind,r.title,r.artist,!!r.menu,!!r.link]),cap]);
+      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),catalog.map(r=>[r.id,r.kind,r.title,r.artist,!!r.menu,!!r.link]),lyrics.open,cap]);
     if(sig!==signature){rev=rev===MAX_REV ? 1 : rev+1;signature=sig;queueRev=rev;}
     // Exact queue entry is an internal checkpoint identity, never a panel field.
     const recoveryIdentity=model?.order==='player'&&!model.ad&&model.video&&model.entry&&selected?.videoId===model.video&&
       selected.entryId===model.entry&&all.filter(r=>r.entryId===model.entry).length===1?{video:model.video,entry:model.entry}:null;
-    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,liked:like?.status==='LIKE',catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!selected,open:!!r.link})),
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,liked:like?.status==='LIKE',lyricsOpen:lyrics.open,lyricLine:lyrics.line,catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!selected,open:!!r.link})),
       hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
       queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
       queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
@@ -308,7 +332,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
           play:r!==selected&&!!r.play,remove:!!selected&&r!==selected&&enabled(r.menu),move:!!selected&&r!==selected&&(r.direct||!!r.handle)};
       }),
       ack,art,observedAt:Date.now()};
-    return {payload,rows,all,video,buttons,like,radio,search,catalog,library,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
+    return {payload,rows,all,video,buttons,like,radio,search,catalog,library,lyrics,selected,root,lastPage,currentIndex,activeVideo:model?.video,activeEntry:model?.entry,timing};
   }
   function locationKey(){return doc.location?.pathname + (doc.location?.search || '');}
   // Library and playlist removal can appear in the same popup. Match the
@@ -553,6 +577,14 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
         case OP.PLAYER: {
           // Low player indices are handled by the worker. High indices
           // represent only visible catalog collection navigation.
+          if(arg===28||arg===29){
+            const opening=arg===28,tab=opening?s.lyrics.tab:s.lyrics.upNext;
+            if(!tab||!visible(tab))throw Error('Player view is unavailable.');
+            if(opening&&s.lyrics.open||!opening&&s.lyrics.upNextOpen)break;
+            click(tab);
+            if(!await confirm(()=>{const view=snapshot().lyrics;return opening?view.open:view.upNextOpen;}))throw Error('Player view change not confirmed.');
+            break;
+          }
           if(arg<16||arg>=28)throw Error('Invalid library selection.');
           const target=s.catalog[arg-16],link=target?.link;
           if(!link||!visible(link)||libraryURL(link)?.path!==target.id)throw Error('Collection unavailable.');

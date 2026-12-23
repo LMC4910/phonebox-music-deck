@@ -675,7 +675,7 @@ async function tick(){
     if(sample.signedOut&&!sample.track?.title)sample.notice='Sign in to YouTube Music on your computer.';
     MusicArtwork.fillMissing(tab?.id,sample);
     const rendered=MusicArtwork.project(timerState(sample,tab?.id));
-    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline,sample.searchTransfer,sample.catalog]);
+    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline,sample.searchTransfer,sample.catalog,sample.lyricsOpen,sample.lyricLine]);
     const moving=sample.playback==='playing'||sample.playback==='buffering';
     // Send seeks and restarts promptly even if the same song repeats.
     const jumped=moving&&lastClock&&Math.abs(sample.position-lastClock.position-
