@@ -5,9 +5,9 @@ Start with the [installation steps](../README.md#installation). The instructions
 ## Guided setup in v1.1.0
 
 1. Start PhoneBox Agent and close PhoneBox Settings. Extract the complete archive. Run **Install.cmd** on Windows, **Install.command** on macOS or **Install.sh** on Linux. A setup page opens in your default browser.
-2. Check the detected computer, Chrome and optional YouTube Music app. If PhoneBox isn't connected, enter the port from PhoneBox and choose **Check again**. Select **Install Music Deck** or **Update Music Deck**. This adds or updates the desktop bridge, page and shortcut.
+2. Check the detected computer, Chrome and optional YouTube Music app. If PhoneBox isn't connected, enter the port from PhoneBox and choose **Check again**. Starting in v1.1.1, a failed or interrupted setup check disables Install until a fresh check succeeds. Select **Install Music Deck** or **Update Music Deck**. This adds or updates the desktop bridge, page and shortcut.
 3. Use the Chrome profile where you listen to music. Follow the approval method shown in setup. For a store-enabled build, open the store link in Google Chrome and approve the extension. For the bundled copy, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose the folder shown. An upgrade keeps your existing approval method. Avoid installing a second copy.
-4. Open one YouTube Music player and choose a song. Select **Test connection** to send a refresh through PhoneBox. Finish setup and open Music Deck on your phone.
+4. Open one YouTube Music player and choose a song. In the Music Deck popup, enable **PhoneBox controls**, confirm the port and select **Save changes**. Select **Test connection** to send a refresh through PhoneBox. Finish setup and open Music Deck on your phone.
 
 Setup, repair and uninstall check the exact Agent release before reading internal settings, before writing them, and on readback. The catalog-readiness candidate targets Agent 0.13.0. See the [qualification checklist](community-addon.md). If your Agent is not supported, use a Music Deck build validated for it or manage the Music Deck page and shortcut in PhoneBox Settings. Never downgrade PhoneBox to an older, vulnerable release for Music Deck. **Verify** does not edit settings, but also checks the Agent release before invoking the shortcut.
 
