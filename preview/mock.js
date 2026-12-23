@@ -65,7 +65,7 @@ window.IS_MUSIC_DEMO=true;
   if(window.location?.search==='?autoplay=1'){
     entries.push(...Array.from({length:34},(_,i)=>({...entries[i%6],title:entries[i%6].title+' · '+(i+7),autoplay:true})));
   }
-  let page=0;
+  let page=0,sleepDeadline=0;
   const actual=i=>pos+i+(i?page*29:0);
   let pos=0, position=44, playing=false,volume=66,repeat=0,shuffle=false,rev=87654,ack=null,last=Date.now();
   const listeners=new Set();
@@ -77,8 +77,8 @@ window.IS_MUSIC_DEMO=true;
     const visible=[track(),...entries.slice(actual(1),actual(1)+29)];
     data.push[KEY]={data:{schema:2,rev,state:'ready',queueMode:'up-next',queuePage:page,queueOffset:pos,queueTotal:entries.length,
       track:track(),rows:visible.map((t,i)=>({...t,current:i===0,play:i>0,remove:i>0&&!t.autoplay,move:i>0&&!t.autoplay})),
-      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true},
-      provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
+      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true},
+      sleepDeadline,provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
       repeatMode:['Repeat off','Repeat all','Repeat one'][repeat],observedAt:Date.now(),ack}};
     listeners.forEach(fn=>fn(data.push));
   };
@@ -86,6 +86,7 @@ window.IS_MUSIC_DEMO=true;
   setInterval(()=>{
     const now=Date.now();
     if(playing){position=Math.min(track().duration,position+(now-last)/1000);}
+    if(sleepDeadline&&now>=sleepDeadline){playing=false;sleepDeadline=0;}
     last=now;upload();
   },1000);
   window.phonebox={data,on(type,fn){if(type==='push')listeners.add(fn);},async run(id,token){
@@ -117,7 +118,7 @@ window.IS_MUSIC_DEMO=true;
           if(shuffle)entries.splice(pos+1,queued.length,...queued.reverse());
           break;}
         case OP.REPEAT:repeat=(repeat+1)%3;break;
-        case OP.REFRESH:break;
+        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg>=2)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
         default:ok=false;
       }
     }
