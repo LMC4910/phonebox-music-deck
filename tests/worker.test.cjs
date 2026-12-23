@@ -25,7 +25,7 @@ async function fixture(initial=true,session={},initialTabs=[{id:17}]){
   }};
   const ctx=vm.createContext({chrome,Date:class extends Date {static now(){return (frozenClock??Date.now())+offset;}},
     importScripts(){},setTimeout,clearTimeout,setInterval(fn){tick=fn;return 1;},clearInterval(){}});
-  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
+  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','search-wire','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await drain();
   const event={event:'command',token:ctx.MusicProtocol.pack(33,11),sent:Date.now()};
   return {writes,calls,ports,event,tick,timing,logs:()=>deckLog,reloads:()=>reloads,send:ports[0]?.receive,extra(){tabs.push({id:22});},

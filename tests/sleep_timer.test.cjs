@@ -48,7 +48,7 @@ async function workerFixture(session={},startingAt=now){
   };
   const ctx=vm.createContext({chrome,Date:class extends Date{static now(){return time;}},
     importScripts(){},setTimeout,clearTimeout,setInterval:f=>{tick=f;return 1;},clearInterval(){}});
-  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','worker'])
+  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','search-wire','worker'])
     vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await settle();
   return {applied,states,session,alarmAt:()=>alarmAt,
