@@ -68,6 +68,7 @@ window.IS_MUSIC_DEMO=true;
   let page=0,sleepDeadline=0;
   const liked=new Set();
   let transfer=null,transferAck=null,catalog=[];const demoSource={};
+  const collection=(title,kind,tracks)=>({title,artist:'Demo collection',kind,tracks});
   const actual=i=>pos+i+(i?page*29:0);
   let pos=0, position=44, playing=false,volume=66,repeat=0,shuffle=false,rev=87654,ack=null,last=Date.now();
   const listeners=new Set();
@@ -79,8 +80,8 @@ window.IS_MUSIC_DEMO=true;
     const visible=[track(),...entries.slice(actual(1),actual(1)+29)];
     data.push[KEY]={data:{schema:2,rev,state:'ready',queueMode:'up-next',queuePage:page,queueOffset:pos,queueTotal:entries.length,
       track:track(),rows:visible.map((t,i)=>({...t,current:i===0,play:i>0,remove:i>0&&!t.autoplay,move:i>0&&!t.autoplay})),
-      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true,like:true,radio:true,catalogSearch:true},
-      sleepDeadline,liked:liked.has(track()),searchTransfer:transferAck,catalog:catalog.map(t=>({title:t.title,artist:t.artist,add:true})),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
+      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true,like:true,radio:true,catalogSearch:true,libraryHome:true,libraryLiked:true,libraryPlaylists:true,libraryAlbums:true},
+      sleepDeadline,liked:liked.has(track()),searchTransfer:transferAck,catalog:catalog.map(t=>({title:t.title,artist:t.artist,kind:t.kind||'song',add:!t.kind,open:!!t.kind})),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
       repeatMode:['Repeat off','Repeat all','Repeat one'][repeat],observedAt:Date.now(),ack}};
     listeners.forEach(fn=>fn(data.push));
   };
@@ -124,6 +125,7 @@ window.IS_MUSIC_DEMO=true;
         case OP.SEEK:position=track().duration*arg/100;break;
         case OP.VOLUME:volume=arg;break;
         case OP.PAGE:page=arg;break;
+        case OP.PLAYER:if(arg>=16&&catalog[arg-16]?.tracks)catalog=catalog[arg-16].tracks;else ok=false;break;
         case OP.SELECT:if(entries[actual(arg)]&&arg>0){pos=actual(arg);page=0;position=0;playing=true;}else ok=false;break;
         case OP.REMOVE:if(entries[actual(arg)]&&arg>0)entries.splice(actual(arg),1);else ok=false;break;
         case OP.PLAY_NEXT:
@@ -139,7 +141,7 @@ window.IS_MUSIC_DEMO=true;
           if(shuffle)entries.splice(pos+1,queued.length,...queued.reverse());
           break;}
         case OP.REPEAT:repeat=(repeat+1)%3;break;
-        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg===9)liked.add(track());else if(arg===10)liked.delete(track());else if(arg>=16&&arg<=27){if(catalog[arg-16])entries.push({...catalog[arg-16]});else ok=false;}else if(arg===11){entries=[track(),...seeds.filter(([title])=>title!==track().title).map(([title,artist,album],i)=>({title,artist,album,duration:180+i*19,art:sleeve(i,40),large:sleeve(i,180)}))];pos=0;page=0;}else if(arg>=2&&arg<=8)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
+        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg===9)liked.add(track());else if(arg===10)liked.delete(track());else if(arg>=16&&arg<=27){if(catalog[arg-16]&&!catalog[arg-16].kind)entries.push({...catalog[arg-16]});else ok=false;}else if(arg===28||arg===30||arg===31){catalog=arg===31?[collection('Sample albums','album',entries.slice(0,3))]:[collection('Weekend Mix','playlist',entries.slice(0,4))];}else if(arg===29)catalog=entries.filter(t=>liked.has(t));else if(arg===11){entries=[track(),...seeds.filter(([title])=>title!==track().title).map(([title,artist,album],i)=>({title,artist,album,duration:180+i*19,art:sleeve(i,40),large:sleeve(i,180)}))];pos=0;page=0;}else if(arg>=2&&arg<=8)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
         default:ok=false;
       }
     }
