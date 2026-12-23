@@ -6,7 +6,7 @@
   const waiting=new Map();
   const imageData=(src,max)=>typeof src==='string'&&src.length<=max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)?src:'';
   const fold=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  let covers=[],radioRevision=null;
+  let covers=[],radioRevision=null,catalogOpen=false,searchJob=null,catalogNotice="",catalogFingerprint="";
   const trackKey=()=>state.trackSerial??JSON.stringify([state.track?.title,state.track?.artist]);
   const slider=op=>op===OP.VOLUME||op===OP.SEEK;
   function controlText(id,text){
@@ -73,6 +73,7 @@
      (state.ack?.status==='error'&&MusicProtocol.unpack(state.ack.token)?.op===OP.RESUME));
   function message(text,error=false){lastNotice=text;isError=error;$('status').textContent=text;$('status').className=error?'error':'';}
   function issue(op,arg=0) {
+    if(searchJob)return;
     const wake=op===OP.RESUME;
     if(wake&&fresh()&&state.state==='starting'&&Date.now()-state.observedAt<15000)return;
     if((wake?!canStart():!available())||typeof api?.run!=='function')return;
@@ -95,6 +96,73 @@
     }catch{failed('PhoneBox could not run the shortcut.','shortcut_failed');}
     paint();
   }
+  function stopSearch(notice,cancel=false){
+    const job=searchJob;searchJob=null;catalogNotice=notice;
+    if(cancel&&job?.tag&&available())try{Promise.resolve(api.run(SHORTCUT_ID,MusicSearchWire.cancel(job.tag))).catch(()=>{});}catch{}
+  }
+  function sendSearch(token){
+    const job=searchJob;
+    if(!job||!Number.isSafeInteger(token))return stopSearch('Search could not be sent.');
+    job.sentAt=Date.now();
+    const serial=++job.serial;
+    try{
+      Promise.resolve(api.run(SHORTCUT_ID,token)).then(ok=>{
+        if(ok===false&&searchJob===job&&job.serial===serial){stopSearch('PhoneBox refused the search.',true);paint();}
+      },()=>{if(searchJob===job&&job.serial===serial){stopSearch('Search connection failed.',true);paint();}});
+    }catch{stopSearch('Search connection failed.',true);}
+  }
+  function consumeSearch(){
+    const job=searchJob,ack=state.searchTransfer;
+    if(!job)return;
+    if(!available())return stopSearch('Player disconnected. Search was not retried.');
+    if(!ack)return;
+    if(!job.tag&&ack.status==='ready'&&ack.client===job.client&&ack.tag!==job.previousTag){
+      const frames=MusicSearchWire.frames(job.query,ack.tag);
+      if(!frames)return stopSearch('Invalid search transfer.');
+      job.tag=ack.tag;job.frames=frames;job.query=null;job.index=0;job.until=Date.now()+MusicSearchWire.LEASE;
+      sendSearch(job.frames[0]);return;
+    }
+    if(ack.tag!==job.tag)return;
+    if(ack.status==='received'&&ack.seq===job.index&&job.index<job.frames.length-1){
+      job.index++;sendSearch(job.frames[job.index]);return;
+    }
+    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music.');
+    if(ack.status==='cancelled'||ack.status==='error')stopSearch('Search was not confirmed. Check the player on your computer.');
+  }
+  function paintCatalog(){
+    const can=available()&&state.cap?.catalogSearch===true;
+    let results=available()&&Array.isArray(state.catalog)?state.catalog.slice(0,12):[];
+    if(results.some(r=>typeof r?.title!=='string'||!r.title))results=[];
+    const visible=can||results.length>0||catalogOpen&&available();
+    $('catalogToggle').hidden=!visible;
+    $('catalogToggle').textContent=catalogOpen?'Queue':'Catalog';
+    $('catalogToggle').disabled=!!searchJob;
+    $('catalogToggle').setAttribute('aria-pressed',String(catalogOpen));
+    const open=catalogOpen&&available();
+    $('catalogForm').hidden=!open;
+    $('catalogResults').hidden=!open;
+    $('catalogMessage').hidden=!open;
+    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer.':'Search the catalog, not just the loaded queue.');
+    $('catalogSubmit').disabled=!can||!!pending||!!searchJob;
+    $('catalogQuery').disabled=!!searchJob;
+    $('catalogCancel').hidden=!searchJob;
+    $('items').hidden=open;
+    if(!open)return;
+    $('qTitle').textContent='Catalog';$('qCaption').textContent='Search YouTube Music on your computer';
+    $('pager').hidden=true;$('filter').hidden=true;$('qHint').hidden=true;
+    const rows=searchJob?[]:results;
+    const key=JSON.stringify([state.rev,rows,!!pending,!!searchJob]);
+    if(key===catalogFingerprint)return;
+    catalogFingerprint=key;
+    $('catalogResults').replaceChildren(...rows.map((row,index)=>{
+      const line=document.createElement('li'),label=document.createElement('span'),artist=document.createElement('span');
+      label.className='label';label.textContent=row.title;
+      artist.className='subtitle';artist.textContent=typeof row.artist==='string'?row.artist:'';
+      label.append(artist);line.append(label,button('catalog-add','Add to queue','Add '+row.title+' to queue',()=>{
+        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.REFRESH,16+index);
+      },!!pending||!row.add));return line;
+    }));
+  }
   function update(map){
     const oldPage=state.queuePage,oldOffset=state.queueOffset;
     const data=map?.[KEY],next=data?.data??data??{};
@@ -113,7 +181,7 @@
       receivedAt=now;latestObservation=next.observedAt;
     }
     const wasStarting=state.state==='starting',previousTrack=trackKey();
-    state=next;
+    state=next;consumeSearch();
     if(radioRevision!==null&&(!available()||radioRevision!==state.rev)){
       radioRevision=null;$('radioDialog').close?.();
     }
@@ -280,6 +348,8 @@
   }
   let wasFresh=false;
   function paint(){
+    if(searchJob&&(!available()||Date.now()>=searchJob.until||Date.now()-searchJob.sentAt>=6500))
+      stopSearch('Search timed out or player disconnected. Try again when connected.',true);
     wasFresh=fresh();
     const valid=fresh()&&state.state!=='offline', cap=state.cap??{}, live=available(), mode=valid?state.state:'offline';
     if(!valid){seekEngaged=false;volumeEngaged=false;}
@@ -288,7 +358,7 @@
       else if(mode==='starting'&&state.notice)message(state.notice);
     }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.','reply_timeout');
     const starting=pending?.op===OP.RESUME||mode==='starting'&&Date.now()-state.observedAt<15000;
-    const blocked=!live||!!pending;
+    const blocked=!live||!!pending||!!searchJob;
     const title=valid?state.track?.title:'';
     $('title').textContent=title||(starting?'Starting YouTube Music':mode==='multiple-sources'?'Choose a player':canStart()?'Ready to play':'Waiting for YouTube Music');
     $('artist').textContent=valid?(state.track?.artist||''):'';
@@ -305,7 +375,7 @@
     const operations={play:OP.PLAYBACK,prev:OP.PREVIOUS,next:OP.NEXT,shuffle:OP.SHUFFLE,repeat:OP.REPEAT,refresh:OP.REFRESH,volume:OP.VOLUME,seek:OP.SEEK};
     for(const id in controls){
       const op=operations[id], busy=pending?.op===op||waiting.has(op);
-      $(id).disabled=!live||!cap[controls[id]]||(busy&&!slider(op));
+      $(id).disabled=!live||!cap[controls[id]]||!!searchJob||(busy&&!slider(op));
       $(id).setAttribute('aria-busy',busy?'true':'false');
     }
     if(retryStart()){
@@ -380,9 +450,22 @@
     }
     $('qCaption').dataset.count=$('qCaption').textContent===loadedCount?'yes':'no';
     rowsPaint(rows,blocked,editable?'up-next':'loaded',query);
+    paintCatalog();
     if(!lastNotice)message(api?'':'Open this widget in PhoneBox.');
     else if(!pending&&lastNotice==='Sending to your PC…')message('',isError);
   }
+  $('catalogToggle').onclick=()=>{if(!searchJob){catalogOpen=!catalogOpen;catalogNotice='';paint();}};
+  $('catalogCancel').onclick=()=>{stopSearch('Search cancelled.',true);paint();};
+  $('catalogForm').onsubmit=event=>{
+    event.preventDefault();
+    if(!available()||!state.cap?.catalogSearch||pending||searchJob)return;
+    const query=$('catalogQuery').value.trim();
+    if(!MusicSearchWire.frames(query,1)){catalogNotice='Enter a search of up to 96 UTF-8 bytes.';return paint();}
+    const client=crypto.getRandomValues(new Uint32Array(1))[0]%32;
+    searchJob={client,previousTag:state.searchTransfer?.tag,query,tag:null,serial:0,until:Date.now()+6500,sentAt:Date.now()};
+    $('catalogQuery').value='';catalogNotice='';
+    sendSearch(MusicSearchWire.start(state.rev,client));paint();
+  };
   $('earlier').onclick=()=>issue(OP.PAGE,state.queuePage-1);
   $('later').onclick=()=>issue(OP.PAGE,state.queuePage+1);
   $('search').oninput=()=>{$('items').scrollTop=0;paint();};
@@ -419,6 +502,6 @@
   paint();setInterval(()=>{
     if(fresh()!==wasFresh||pending&&Date.now()>pending.until||state.state==='starting')paint();
     else if(wasFresh&&state.playback==='playing'&&state.state!=='offline')progress(true);
-    paintSleep();
+    paintSleep();if(searchJob)paint();
   },750);
 })();

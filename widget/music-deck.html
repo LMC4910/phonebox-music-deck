@@ -98,6 +98,12 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.035em;margin-right:auto}
 .caption{flex-basis:100%;order:1}
 .queue-head:has(.caption[data-count=yes]) h2{margin-right:4px}
 .caption[data-count=yes]{flex-basis:auto;margin:0 auto 0 0;order:0;font-size:13px}
+#catalogToggle{color:var(--accent);min-height:36px;padding:0 6px}
+#catalogForm:not([hidden]){display:flex;gap:6px;margin:0 0 8px}
+#catalogQuery{flex:1;min-width:0;background:var(--field);border:0;border-radius:6px;padding:8px;font-size:16px}
+#catalogSubmit,#catalogCancel,.catalog-add{min-height:44px;padding:0 10px;color:var(--accent);background:var(--field)}
+#catalogResults li{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#catalogMessage{font-size:12px;color:var(--muted);margin-bottom:6px}
 #filter{gap:8px;margin:0 0 8px;position:relative}
 #filter svg{position:absolute;left:12px;width:18px;pointer-events:none;color:var(--muted)}
 #search{flex:1;width:100%;background:var(--field);border:0;border-radius:6px;padding:0 10px 0 39px;height:40px;font-size:16px}
@@ -190,13 +196,15 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
   <section class="queue" aria-labelledby="qTitle">
     <div class="queue-head"><h2 id="qTitle">Up next</h2>
-      <div class="caption" id="qCaption">Waiting for the PC.</div>
+      <div class="caption" id="qCaption">Waiting for the PC.</div><button type="button" id="catalogToggle" aria-pressed="false" hidden>Catalog</button>
       <div id="pager" hidden><button class="minor" id="earlier" title="Earlier" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span class="sr">Earlier</span></button><button class="minor" id="later" title="Later" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="sr">Later</span></button></div>
       <button class="minor" id="refresh" title="Refresh" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg><span class="sr">Refresh</span></button></div>
     <div id="filter" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><input type="search" id="search" placeholder="Find a song or artist" autocomplete="off" aria-label="Search loaded queue" maxlength="130"><span id="matches" role="status" hidden></span></div>
     <div id="players" aria-label="Playing instances" hidden></div>
     <p class="hint" id="qHint" hidden>Tap a title to play. Drag a handle or use the arrows to move a track.</p>
     <ol id="items" aria-describedby="qHint"></ol>
+    <form id="catalogForm" hidden><input type="search" id="catalogQuery" aria-label="Search YouTube Music catalog" maxlength="96" autocomplete="off" placeholder="Search YouTube Music"><button type="submit" id="catalogSubmit">Search</button><button type="button" id="catalogCancel" hidden>Cancel</button></form>
+    <p id="catalogMessage" role="status" hidden></p><ol id="catalogResults" aria-label="Loaded catalog results" hidden></ol>
   </section>
 </div>
 </main>
@@ -213,10 +221,19 @@ globalThis.MusicProtocol = (() => {
   const KEY = 'music_deck_v2', SHORTCUT = 'musicdeckcmd', STRIDE = 16384, SLOT = 1024, MAX_ROWS = 30;
   const OP = Object.freeze({PLAYBACK:1,PREVIOUS:2,NEXT:3,SEEK:4,SHUFFLE:5,REPEAT:6,VOLUME:7,SELECT:8,REMOVE:9,MOVE:10,REFRESH:11,PLAYER:12,RESUME:13,PAGE:14,PLAY_NEXT:15});
   const MAX_REV = 30000000;
+  function searchFrame(rev,arg){
+    if(arg<=11)return true;
+    if(arg===13){const tag=Math.floor(rev/128),length=rev%128;return tag>=1&&tag<=3839&&length>=1&&length<=96;}
+    if(arg===14)return rev>=1&&rev<=3839;
+    if(arg>=16&&arg<=27||arg>=32&&arg<=63)return true;
+    if(arg<64||rev>16777216)return false;
+    const tag=Math.floor((arg-64)/64)*256+Math.floor((rev-1)/65536);
+    return tag>=1&&tag<=3839&&(arg-64)%64<48;
+  }
   function pack(rev, op, arg=0) {
     if (!Number.isInteger(rev) || rev < 1 || rev > MAX_REV || !Number.isInteger(op) || op < 1 || op > 15
         || (op===OP.PLAY_NEXT&&(arg<1||arg>=MAX_ROWS))
-        || (op===OP.REFRESH&&arg>11) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
+        || (op===OP.REFRESH&&!searchFrame(rev,arg)) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
         || !Number.isInteger(arg) || arg < 0 || arg >= SLOT) return null;
     return rev*STRIDE + op*SLOT + arg;
   }
@@ -230,6 +247,73 @@ globalThis.MusicProtocol = (() => {
   return {KEY,SHORTCUT,MAX_ROWS,MAX_REV,OP,pack,unpack,version,clean};
 })();
 
+// PhoneBox v0.13.0 Custom HTML accepts numbers, not text. The wire
+// uses a bounded, ephemeral transaction on the existing numeric shortcut.
+// It is not an authentication or encryption mechanism.
+globalThis.MusicSearchWire=(()=>{
+  const {OP,pack,unpack}=MusicProtocol;
+  const BEGIN=32,COMMIT=13,CANCEL=14,DATA=64,MAX_BYTES=96,MAX_TAG=3839,LEASE=30000;
+  function isTransfer(cmd){return cmd?.op===OP.REFRESH&&(cmd.arg>=BEGIN||[COMMIT,CANCEL].includes(cmd.arg));}
+  function validTag(tag){return Number.isInteger(tag)&&tag>=1&&tag<=MAX_TAG;}
+  function start(rev,client){return Number.isInteger(client)&&client>=0&&client<32?pack(rev,OP.REFRESH,BEGIN+client):null;}
+  function queryBytes(query){
+    if(typeof query!=='string')return null;
+    const value=query.trim();
+    // A search is plain visible text. No control or formatting controls.
+    if(!value||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value))return null;
+    const bytes=new TextEncoder().encode(value);
+    return bytes.length<=MAX_BYTES?bytes:null;
+  }
+  function frames(query,tag){
+    if(!validTag(tag))return null;
+    const bytes=queryBytes(query);
+    if(!bytes)return null;
+    const tokens=[];
+    for(let i=0;i<bytes.length;i+=2){
+      const word=bytes[i]*256+(bytes[i+1]??0),rev=1+(tag%256)*65536+word;
+      tokens.push(pack(rev,OP.REFRESH,DATA+Math.floor(tag/256)*64+i/2));
+    }
+    tokens.push(pack(tag*128+bytes.length,OP.REFRESH,COMMIT));
+    return tokens.every(Number.isSafeInteger)?tokens:null;
+  }
+  function cancel(tag){return validTag(tag)?pack(tag,OP.REFRESH,CANCEL):null;}
+  function classify(token){
+    const c=unpack(token);
+    if(!isTransfer(c))return null;
+    if(c.arg>=BEGIN&&c.arg<DATA)return {type:'begin',rev:c.rev,client:c.arg-BEGIN};
+    if(c.arg===CANCEL)return validTag(c.rev)?{type:'cancel',tag:c.rev}:null;
+    if(c.arg===COMMIT){
+      const tag=Math.floor(c.rev/128),length=c.rev%128;
+      return validTag(tag)&&length>=1&&length<=MAX_BYTES?{type:'commit',tag,length}:null;
+    }
+    const rev=c.rev-1;
+    if(rev>=16777216)return null;
+    const tag=Math.floor((c.arg-DATA)/64)*256+Math.floor(rev/65536),seq=(c.arg-DATA)%64;
+    return validTag(tag)&&seq<MAX_BYTES/2?{type:'data',tag,seq,bytes:[(rev%65536)>>8,rev%256]}:null;
+  }
+  function session(tag,now,source){
+    if(!validTag(tag)||!Number.isSafeInteger(now)||!source)return null;
+    return {tag,expires:now+LEASE,startedAt:now,source,bytes:[]};
+  }
+  function accept(record,frame,now,source){
+    if(!record||!frame||!Number.isSafeInteger(now)||now<record.startedAt||now>=record.expires||source!==record.source||
+      frame.tag!==record.tag)return {status:'cancelled'};
+    if(frame.type==='cancel')return {status:'cancelled'};
+    if(frame.type==='data'){
+      if(frame.seq!==record.bytes.length/2||record.bytes.length>=MAX_BYTES)return {status:'cancelled'};
+      record.bytes.push(...frame.bytes);return {status:'received',seq:frame.seq};
+    }
+    if(frame.type!=='commit'||Math.ceil(frame.length/2)!==record.bytes.length/2||
+      (frame.length%2===1&&record.bytes.at(-1)!==0))return {status:'cancelled'};
+    try{
+      const query=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(record.bytes.slice(0,frame.length)));
+      if(!queryBytes(query)||query!==query.trim())return {status:'cancelled'};
+      return {status:'complete',query};
+    }catch{return {status:'cancelled'};}
+  }
+  return {BEGIN,COMMIT,CANCEL,DATA,MAX_BYTES,MAX_TAG,LEASE,start,frames,cancel,classify,session,accept,isTransfer};
+})();
+
 
 (() => {
   const {KEY,SHORTCUT,OP,MAX_ROWS,pack}=MusicProtocol;
@@ -239,7 +323,7 @@ globalThis.MusicProtocol = (() => {
   const waiting=new Map();
   const imageData=(src,max)=>typeof src==='string'&&src.length<=max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)?src:'';
   const fold=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  let covers=[],radioRevision=null;
+  let covers=[],radioRevision=null,catalogOpen=false,searchJob=null,catalogNotice="",catalogFingerprint="";
   const trackKey=()=>state.trackSerial??JSON.stringify([state.track?.title,state.track?.artist]);
   const slider=op=>op===OP.VOLUME||op===OP.SEEK;
   function controlText(id,text){
@@ -306,6 +390,7 @@ globalThis.MusicProtocol = (() => {
      (state.ack?.status==='error'&&MusicProtocol.unpack(state.ack.token)?.op===OP.RESUME));
   function message(text,error=false){lastNotice=text;isError=error;$('status').textContent=text;$('status').className=error?'error':'';}
   function issue(op,arg=0) {
+    if(searchJob)return;
     const wake=op===OP.RESUME;
     if(wake&&fresh()&&state.state==='starting'&&Date.now()-state.observedAt<15000)return;
     if((wake?!canStart():!available())||typeof api?.run!=='function')return;
@@ -328,6 +413,73 @@ globalThis.MusicProtocol = (() => {
     }catch{failed('PhoneBox could not run the shortcut.','shortcut_failed');}
     paint();
   }
+  function stopSearch(notice,cancel=false){
+    const job=searchJob;searchJob=null;catalogNotice=notice;
+    if(cancel&&job?.tag&&available())try{Promise.resolve(api.run(SHORTCUT_ID,MusicSearchWire.cancel(job.tag))).catch(()=>{});}catch{}
+  }
+  function sendSearch(token){
+    const job=searchJob;
+    if(!job||!Number.isSafeInteger(token))return stopSearch('Search could not be sent.');
+    job.sentAt=Date.now();
+    const serial=++job.serial;
+    try{
+      Promise.resolve(api.run(SHORTCUT_ID,token)).then(ok=>{
+        if(ok===false&&searchJob===job&&job.serial===serial){stopSearch('PhoneBox refused the search.',true);paint();}
+      },()=>{if(searchJob===job&&job.serial===serial){stopSearch('Search connection failed.',true);paint();}});
+    }catch{stopSearch('Search connection failed.',true);}
+  }
+  function consumeSearch(){
+    const job=searchJob,ack=state.searchTransfer;
+    if(!job)return;
+    if(!available())return stopSearch('Player disconnected. Search was not retried.');
+    if(!ack)return;
+    if(!job.tag&&ack.status==='ready'&&ack.client===job.client&&ack.tag!==job.previousTag){
+      const frames=MusicSearchWire.frames(job.query,ack.tag);
+      if(!frames)return stopSearch('Invalid search transfer.');
+      job.tag=ack.tag;job.frames=frames;job.query=null;job.index=0;job.until=Date.now()+MusicSearchWire.LEASE;
+      sendSearch(job.frames[0]);return;
+    }
+    if(ack.tag!==job.tag)return;
+    if(ack.status==='received'&&ack.seq===job.index&&job.index<job.frames.length-1){
+      job.index++;sendSearch(job.frames[job.index]);return;
+    }
+    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music.');
+    if(ack.status==='cancelled'||ack.status==='error')stopSearch('Search was not confirmed. Check the player on your computer.');
+  }
+  function paintCatalog(){
+    const can=available()&&state.cap?.catalogSearch===true;
+    let results=available()&&Array.isArray(state.catalog)?state.catalog.slice(0,12):[];
+    if(results.some(r=>typeof r?.title!=='string'||!r.title))results=[];
+    const visible=can||results.length>0||catalogOpen&&available();
+    $('catalogToggle').hidden=!visible;
+    $('catalogToggle').textContent=catalogOpen?'Queue':'Catalog';
+    $('catalogToggle').disabled=!!searchJob;
+    $('catalogToggle').setAttribute('aria-pressed',String(catalogOpen));
+    const open=catalogOpen&&available();
+    $('catalogForm').hidden=!open;
+    $('catalogResults').hidden=!open;
+    $('catalogMessage').hidden=!open;
+    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer.':'Search the catalog, not just the loaded queue.');
+    $('catalogSubmit').disabled=!can||!!pending||!!searchJob;
+    $('catalogQuery').disabled=!!searchJob;
+    $('catalogCancel').hidden=!searchJob;
+    $('items').hidden=open;
+    if(!open)return;
+    $('qTitle').textContent='Catalog';$('qCaption').textContent='Search YouTube Music on your computer';
+    $('pager').hidden=true;$('filter').hidden=true;$('qHint').hidden=true;
+    const rows=searchJob?[]:results;
+    const key=JSON.stringify([state.rev,rows,!!pending,!!searchJob]);
+    if(key===catalogFingerprint)return;
+    catalogFingerprint=key;
+    $('catalogResults').replaceChildren(...rows.map((row,index)=>{
+      const line=document.createElement('li'),label=document.createElement('span'),artist=document.createElement('span');
+      label.className='label';label.textContent=row.title;
+      artist.className='subtitle';artist.textContent=typeof row.artist==='string'?row.artist:'';
+      label.append(artist);line.append(label,button('catalog-add','Add to queue','Add '+row.title+' to queue',()=>{
+        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.REFRESH,16+index);
+      },!!pending||!row.add));return line;
+    }));
+  }
   function update(map){
     const oldPage=state.queuePage,oldOffset=state.queueOffset;
     const data=map?.[KEY],next=data?.data??data??{};
@@ -346,7 +498,7 @@ globalThis.MusicProtocol = (() => {
       receivedAt=now;latestObservation=next.observedAt;
     }
     const wasStarting=state.state==='starting',previousTrack=trackKey();
-    state=next;
+    state=next;consumeSearch();
     if(radioRevision!==null&&(!available()||radioRevision!==state.rev)){
       radioRevision=null;$('radioDialog').close?.();
     }
@@ -513,6 +665,8 @@ globalThis.MusicProtocol = (() => {
   }
   let wasFresh=false;
   function paint(){
+    if(searchJob&&(!available()||Date.now()>=searchJob.until||Date.now()-searchJob.sentAt>=6500))
+      stopSearch('Search timed out or player disconnected. Try again when connected.',true);
     wasFresh=fresh();
     const valid=fresh()&&state.state!=='offline', cap=state.cap??{}, live=available(), mode=valid?state.state:'offline';
     if(!valid){seekEngaged=false;volumeEngaged=false;}
@@ -521,7 +675,7 @@ globalThis.MusicProtocol = (() => {
       else if(mode==='starting'&&state.notice)message(state.notice);
     }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.','reply_timeout');
     const starting=pending?.op===OP.RESUME||mode==='starting'&&Date.now()-state.observedAt<15000;
-    const blocked=!live||!!pending;
+    const blocked=!live||!!pending||!!searchJob;
     const title=valid?state.track?.title:'';
     $('title').textContent=title||(starting?'Starting YouTube Music':mode==='multiple-sources'?'Choose a player':canStart()?'Ready to play':'Waiting for YouTube Music');
     $('artist').textContent=valid?(state.track?.artist||''):'';
@@ -538,7 +692,7 @@ globalThis.MusicProtocol = (() => {
     const operations={play:OP.PLAYBACK,prev:OP.PREVIOUS,next:OP.NEXT,shuffle:OP.SHUFFLE,repeat:OP.REPEAT,refresh:OP.REFRESH,volume:OP.VOLUME,seek:OP.SEEK};
     for(const id in controls){
       const op=operations[id], busy=pending?.op===op||waiting.has(op);
-      $(id).disabled=!live||!cap[controls[id]]||(busy&&!slider(op));
+      $(id).disabled=!live||!cap[controls[id]]||!!searchJob||(busy&&!slider(op));
       $(id).setAttribute('aria-busy',busy?'true':'false');
     }
     if(retryStart()){
@@ -613,9 +767,22 @@ globalThis.MusicProtocol = (() => {
     }
     $('qCaption').dataset.count=$('qCaption').textContent===loadedCount?'yes':'no';
     rowsPaint(rows,blocked,editable?'up-next':'loaded',query);
+    paintCatalog();
     if(!lastNotice)message(api?'':'Open this widget in PhoneBox.');
     else if(!pending&&lastNotice==='Sending to your PC…')message('',isError);
   }
+  $('catalogToggle').onclick=()=>{if(!searchJob){catalogOpen=!catalogOpen;catalogNotice='';paint();}};
+  $('catalogCancel').onclick=()=>{stopSearch('Search cancelled.',true);paint();};
+  $('catalogForm').onsubmit=event=>{
+    event.preventDefault();
+    if(!available()||!state.cap?.catalogSearch||pending||searchJob)return;
+    const query=$('catalogQuery').value.trim();
+    if(!MusicSearchWire.frames(query,1)){catalogNotice='Enter a search of up to 96 UTF-8 bytes.';return paint();}
+    const client=crypto.getRandomValues(new Uint32Array(1))[0]%32;
+    searchJob={client,previousTag:state.searchTransfer?.tag,query,tag:null,serial:0,until:Date.now()+6500,sentAt:Date.now()};
+    $('catalogQuery').value='';catalogNotice='';
+    sendSearch(MusicSearchWire.start(state.rev,client));paint();
+  };
   $('earlier').onclick=()=>issue(OP.PAGE,state.queuePage-1);
   $('later').onclick=()=>issue(OP.PAGE,state.queuePage+1);
   $('search').oninput=()=>{$('items').scrollTop=0;paint();};
@@ -652,7 +819,7 @@ globalThis.MusicProtocol = (() => {
   paint();setInterval(()=>{
     if(fresh()!==wasFresh||pending&&Date.now()>pending.until||state.state==='starting')paint();
     else if(wasFresh&&state.playback==='playing'&&state.state!=='offline')progress(true);
-    paintSleep();
+    paintSleep();if(searchJob)paint();
   },750);
 })();
 </script>
