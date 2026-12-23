@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
+const {compareScreenshots}=require('./visual_compare.cjs');
 (async()=>{
   const browser=await chromium.launch({headless:true});
   try {
@@ -62,7 +63,7 @@ const path=require('node:path');
       if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-layout-'+layout+'.png'});
     }
     const standardRestored=await standardView('restored');
-    assert.ok(standardBefore.equals(standardRestored),'Standard layout screenshot changed after restoring appearance');
+    await compareScreenshots(page,standardBefore,standardRestored,'Standard layout screenshot changed after restoring appearance');
     for(const id of ['seek','volume']){
       const control=page.locator('#'+id);
       assert.equal(await control.evaluate(el=>getComputedStyle(el.parentElement,'::after').backgroundImage),'none');

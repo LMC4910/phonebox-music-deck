@@ -3,6 +3,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
+const {compareScreenshots}=require('./visual_compare.cjs');
 const {version}=require('../extension/manifest.json');
 
 (async()=>{
@@ -59,7 +60,7 @@ const {version}=require('../extension/manifest.json');
     assert.equal(await page.isChecked('#youtubeWeb'),false);
     await page.locator('details.history summary').click();
     const restored=await collapsedView('restored');
-    assert.ok(collapsed.equals(restored),'Setup screenshot changed after closing optional controls');
+    await compareScreenshots(page,collapsed,restored,'Setup screenshot changed after closing optional controls');
 
     let updateRequests=0;
     await page.route('https://api.github.com/**',r=>{updateRequests++;return r.fulfill({json:[{tag_name:'v9.1.0',draft:false,prerelease:false},{tag_name:'community-v9.2.0',draft:false,prerelease:true}],headers:{'Access-Control-Allow-Origin':'*'}});});
