@@ -40,13 +40,23 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts playwright-core@1.65.1
           ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
       - name: Check setup, phone layouts, queue, artwork and recovery
+        env:
+          SCREENSHOTS: "1"
         run: |
+          mkdir -p build
           node tests/setup_browser.cjs
           node tests/installer_browser.cjs
           node tests/widget_browser.cjs
           node tests/queue_browser.cjs
           node tests/artwork_browser.cjs
           node tests/recovery_browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ui-review
+          path: build/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   build:
     name: Build six binaries and test Linux
@@ -81,6 +91,18 @@ jobs:
           go vet ./...
           python bundle.py
           python tests/release_check.py
+      - name: Extract exact maintained changelog entry
+        if: github.ref_type == 'tag'
+        run: |
+          mkdir -p build
+          python release/changelog_notes.py "$GITHUB_REF_NAME" > build/release-notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: maintained-release-notes
+          path: build/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
       - name: Check release download links
         if: github.ref_type == 'tag'
         env:
@@ -200,6 +222,10 @@ jobs:
           pattern: signed-*
           merge-multiple: true
           path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maintained-release-notes
+          path: notes
       - name: Assemble the tested downloads and checksum the signed archives
         working-directory: dist
         run: |
@@ -223,7 +249,7 @@ jobs:
           [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
           gh release create "$tag" --verify-tag --draft --generate-notes \
             --title "Music Deck for PhoneBox $tag" \
-            --notes "Extract your desktop archive and run Install. Follow the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md#installation) for Chrome approval and verification. Windows and macOS executables are signed. The macOS archive passed Apple notarization." \
+            --notes "$(printf '%s\n\n' "Extract your desktop archive and run Install. Follow the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md#installation) for Chrome approval and verification. Windows and macOS executables are signed. The macOS archive passed Apple notarization."; cat ../notes/release-notes.md)" \
             "${files[@]}"
           id=$(gh release view "$tag" --json databaseId --jq .databaseId)
           assets=$(gh api "repos/$GH_REPO/releases/$id")
