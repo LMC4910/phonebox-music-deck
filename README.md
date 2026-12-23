@@ -4,7 +4,7 @@
 
 Control YouTube Music on your computer from a paired [PhoneBox](https://github.com/ersinkoc/phonebox) screen. See what’s playing, seek through the current song, or move a track to the front of the queue without switching windows. Audio stays on your computer.
 
-**[Download v1.0.0](https://github.com/LMC4910/phonebox-music-deck/releases/tag/v1.0.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+**[Download v1.1.0 Community Preview (Windows x64)](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 <p>
   <img src="docs/images/phone.png" width="300" alt="Music Deck on a phone with album artwork, playback controls and a searchable queue">
@@ -27,11 +27,16 @@ You need a running PhoneBox Agent, a paired phone with the Custom HTML widget an
 
 **Start with the desktop bundle.** It contains the Chrome extension, native bridge and PhoneBox integration. Loading the extension alone skips the bridge registration and the Music Deck page.
 
-**Testing v1.1.0?** The [guided installer](docs/guide.md#guided-setup-in-v110) checks your computer and PhoneBox, walks you through Chrome approval and tests the connection. The public downloads below are still v1.0.0. Development builds are unsigned. The catalog-readiness candidate targets Agent 0.13.0; see the [qualification checklist](docs/community-addon.md) before distributing. Do not downgrade PhoneBox to the historical 0.11.0 test version.
+**Use the v1.1.0 Windows community preview for PhoneBox Agent 0.13.0.** The [guided installer](docs/guide.md#guided-setup-in-v110) checks your computer and PhoneBox, walks you through Chrome approval and tests the connection. The maintainer confirmed install, Verify, repair, upgrade, uninstall and Play next with Windows x64, Chrome and a paired Android panel on December 23, 2026. This unsigned prerelease refuses all other Agent versions for internal settings operations. ARM64, macOS and a native Linux desktop are not qualified for this preview. Do not downgrade PhoneBox to the historical 0.11.0 test version.
 
 ### Download the desktop bundle
 
-Choose one archive for your computer. Each includes x64 and ARM64 builds and selects the appropriate one automatically. You don't need Python, Go or a separate bridge download.
+For Agent 0.13.0 on Windows x64, download the [Music Deck 1.1.0 community ZIP](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0) and verify it against the [published SHA256SUMS.txt](https://github.com/LMC4910/phonebox-music-deck/releases/download/community-v1.1.0/SHA256SUMS.txt). Extract and run `Install.cmd`. No Python or Go is required. Unsigned executables and an unpacked Chrome extension are included; this is not a Chrome Web Store release.
+
+<details>
+<summary>Historical v1.0.0 downloads (not the guarded catalog release)</summary>
+
+These earlier archives predate the exact Agent-version guard and do not qualify for the community listing. Do not downgrade Agent to install them. Each includes x64 and ARM64 builds; not every architecture has been tested.
 
 | Desktop | Download v1.0.0 | Run after extraction |
 | --- | --- | --- |
@@ -40,6 +45,8 @@ Choose one archive for your computer. Each includes x64 and ARM64 builds and sel
 | Linux | [Linux tar.gz](https://github.com/LMC4910/phonebox-music-deck/releases/download/v1.0.0/Music-Deck-1.0.0-Linux.tar.gz) | `./Install.sh` |
 
 **Before installing**, compare the archive's SHA-256 hash with [SHA256SUMS.txt](https://github.com/LMC4910/phonebox-music-deck/releases/download/v1.0.0/SHA256SUMS.txt). These builds lack publisher signatures and macOS notarization. Windows x64 has been tested with PhoneBox Agent 0.11.0. The Linux x64 installer has been exercised in Debian under WSL. Native Linux desktops, macOS and ARM64 hardware still need validation.
+
+</details>
 
 <details>
 <summary>Build v1.0.0 from source</summary>
@@ -79,7 +86,7 @@ The build writes the archives and checksums to `dist/1.0.0/`. See [Contributing]
 
 The Chrome extension reads the player and queue from YouTube Music. Chrome Native Messaging connects the extension to a local Go process. The bridge sends playback snapshots to PhoneBox Agent on the loopback interface. Taps return through a numeric PhoneBox shortcut and a local socket. Each queue command includes the player revision so an old tap can be rejected after the queue changes.
 
-**Privacy.** While sharing is enabled, the phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. With v1.1.0, opening the popup can also contact `api.github.com` once per day for public release metadata; turn off **Check GitHub daily on open** in the popup version panel. Turn off **PhoneBox controls** to stop artwork requests and sharing. Music Deck does not transmit audio or collect Google credentials. See the [privacy notice](docs/privacy.md) for local storage, diagnostics, and exact destinations.
+**Privacy.** While sharing is enabled, the phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. With v1.1.0, opening the popup can also contact `api.github.com` once per day for public release metadata; turn off **Check GitHub daily on open** in the popup version panel. Turn off **PhoneBox controls** to stop artwork requests and sharing. Music Deck does not transmit audio or collect Google credentials. Chrome stores preferences and update-check metadata locally. The bridge stores installation paths, PhoneBox port and optional launch profile; setup reads redacted PhoneBox settings to preserve unrelated entries. Diagnostics remain local (no song or artist names). Artwork requests are cached for five minutes per URL/size and may retry after one minute. See the [privacy notice](docs/privacy.md) for details.
 
 **Troubleshooting in the v1.1.0 preview.** Use **Download logs** in the Chrome popup and tap the **Music Deck** title on the phone to [trace a playback failure](docs/guide.md#troubleshooting-with-logs).
 
