@@ -108,3 +108,7 @@ For missing covers, the extension reads the thumbnail or video ID of the matchin
 The installer reads redacted local settings into memory, checks managed IDs, and uses the agent's version header to avoid overwriting concurrent edits. It preserves existing Music pages. During interactive setup only, it opens a temporary web page on 127.0.0.1. Keep the private setup link on this computer. Software running under the same desktop user is trusted. The phone requires PhoneBox's Custom HTML widget with a modern WebView and numeric shortcut support.
 
 See the [privacy notice](privacy.md) for desktop update requests, artwork and local storage.
+
+### Sleep timer (v1.3 development candidate)
+
+When supported by the installed bridge and the selected YouTube Music player, the phone shows a Sleep timer control with 5, 15, 30, 45, 60, 90 or 120 minute presets and Cancel. The timer is kept in Chrome session storage, with the selected tab/profile and deadline only. It does not persist listening history or send identifiers to PhoneBox. The paired panel receives the deadline to show the countdown. The timer can pause the same fresh player even if the Agent is briefly disconnected; it never opens a player or retries a potentially completed pause. Closing Chrome, losing or switching the source, changing profile/port, disabling controls, or waking too late cancels it. A desktop action after expiry takes precedence. This capability is not available through the legacy Python/C# bridge. The standalone demo uses sample tracks and a simulated timer.
