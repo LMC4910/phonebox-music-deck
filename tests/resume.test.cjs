@@ -6,10 +6,10 @@ function tab(id,playback='paused'){
     track:{title:'Song '+id},playback,rows:[{current:true}],cap:{play:true}}};
 }
 async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stalled=false,minimized=false,focused=false,initialPosition=0,backgroundTab=false,
-  interrupted=false,ignored=false,slowLaunch=false,navigating=false}={}){
+  interrupted=false,ignored=false,slowLaunch=false,navigating=false,duplicateAfterAttempt=false,duplicateJump=false}={}){
   const commands=[],requests=[],published=[],created=[];
   const updates=[],injections=[];
-  let receive,now=Date.now(),first=true,tick,deckLog=[];
+  let receive,now=Date.now(),first=true,tick,deckLog=[],waking=false,wakeCaptures=0;
   const port={
     onMessage:{addListener(f){receive=f;}},onDisconnect:{addListener(){}},
     postMessage(r){
@@ -65,12 +65,18 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
         const target=tabs.find(t=>t.id===id);
         if(target.detached)throw Error('Receiving end does not exist.');
         if((!minimized||target.backgroundAudio)&&!stalled&&target.sample.playback==='playing')target.sample.position+=0.3;
+        if(duplicateJump&&waking&&m.type==='capture'){
+          const first=++wakeCaptures===1;
+          target.sample.trackSerial=first?400:401;
+          target.sample.position=first?3:70;
+        }
         const sample=structuredClone(target.sample);
         if(m.type==='apply'){
           commands.push({id,token:m.token,resume:m.resume});
           if(commands.length===1&&(interrupted||ignored)){
             sample.ack={token:m.token,status:ignored?'ok':'error',
               detail:ignored?'':'The play() request was interrupted by a call to pause().'};
+            if(duplicateAfterAttempt)target.sample.trackSerial=(target.sample.trackSerial||1)+1;
             return sample;
           }
           if(!block){
@@ -86,7 +92,7 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
   for(const file of ['protocol','discovery','artwork','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await flush();
   const send=token=>receive({event:'command',token,sent:now});
-  const wake=()=>send(13*1024+16384);
+  const wake=()=>{waking=true;send(13*1024+16384);};
   return {tabs,commands,created,requests,published,updates,injections,send,wake,tick,p:ctx.MusicProtocol,
     logs:()=>deckLog,latest:()=>published.at(-1),launches:()=>requests.filter(r=>r.op==='launch').length};
 }
@@ -257,4 +263,24 @@ test('sign-in and blocked autoplay return actionable errors without repeated att
   assert.match(b.latest().ack.detail,/Sign in/);
   const blocked=await browser([tab(5)],{block:true});blocked.wake();await flush();
   assert.match(blocked.latest().ack.detail,/Press Play/);assert.equal(blocked.commands.length,1);
+});
+
+test('Resume does not treat a position jump to a different duplicate-title queue entry as playback progress',async()=>{
+  const player=tab(7,'playing');player.sample.trackSerial=400;
+  const b=await browser([player],{stalled:true,duplicateJump:true});
+  b.wake();await flush();
+  assert.equal(b.latest().ack.status,'error');assert.equal(b.commands.length,0);
+});
+test('a paused duplicate-title replacement is never the target of the automatic Play retry',async()=>{
+  const player=tab(7);player.sample.trackSerial=400;
+  const b=await browser([player],{ignored:true,duplicateAfterAttempt:true});
+  b.wake();await flush();
+  assert.equal(b.latest().ack.status,'error');assert.equal(b.commands.length,1);
+});
+test('pending or unidentified track clock cannot confirm Resume',async()=>{
+  for(const extra of [{clockSource:'pending'},{track:{}}]){
+    const player=tab(7,'playing');Object.assign(player.sample,extra);
+    const b=await browser([player]);b.wake();await flush();
+    assert.equal(b.latest().ack.status,'error');assert.equal(b.commands.length,0);
+  }
 });
