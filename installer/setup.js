@@ -3,6 +3,12 @@ const el=id=>document.getElementById(id);
 const key=location.hash.slice(1);
 const steps=['desktop','chromeStep','connection','complete'];
 let busy=false,ready=false,profile='',port;
+function validPort(value){return Number.isInteger(value)&&value>=1024&&value<=65535;}
+function invalidateCheck(){
+  ready=false;
+  el('install').disabled=true;
+  report('agent','Check required','warn');
+}
 function show(step){
   steps.forEach((name,i)=>el(name).hidden=i!==step);
   document.querySelectorAll('li').forEach((item,i)=>{
@@ -30,6 +36,11 @@ function report(id,text,style=''){
   el(id).className=style;
 }
 function inspect(info){
+  if(!validPort(info.port)||typeof info.version!=='string'||typeof info.chrome!=='boolean'){
+    invalidateCheck();
+    statusText('Could not confirm the computer and PhoneBox details. Check again before installing.',true);
+    return;
+  }
   port=info.port;
   el('port').value=port;
   el('version').textContent='v'+info.version;
@@ -57,17 +68,27 @@ function guide(info){
   el('unpacked').hidden=!!info.store;
   el('store').hidden=!info.store;
   if(info.store)el('store').href='https://chromewebstore.google.com/detail/'+info.store;
-  el('verifyHelp').textContent='Open one YouTube Music player and select a song. In Music Deck, enable PhoneBox controls and check that the port is '+port+'.';
+  el('verifyHelp').textContent='Open one YouTube Music player and select a song. In Music Deck, enable PhoneBox controls, confirm the port is '+port+' and select Save changes.';
   show(1);
 }
 async function perform(action,value){
   if(busy)return;
+  if(action==='install'&&!ready)return;
+  if(action==='inspect'&&value!==undefined&&!validPort(value)){
+    invalidateCheck();
+    statusText('Enter a port from 1024 to 65535 and check again.',true);
+    return;
+  }
+  if(action==='inspect'||action==='install')invalidateCheck();
   busy=true;
   document.querySelectorAll('button,input').forEach(b=>b.disabled=true);
   statusText(({inspect:'Checking your computer…',install:'Setting up Music Deck…',verify:'Waiting for a refresh…'})[action]||'');
   try{
     const info=await request(action,value);
-    if(info.error){statusText(info.error,true);return;}
+    if(info.error){
+      statusText(info.error+(action==='install'?' Check again before retrying installation.':''),true);
+      return;
+    }
     if(action==='finish'){
       document.querySelectorAll('header,ol,section').forEach(item=>item.hidden=true);
       statusText('Setup closed. You can close this tab.');
@@ -83,7 +104,7 @@ async function perform(action,value){
   }
 }
 el('ports').onsubmit=e=>{e.preventDefault();perform('inspect',el('port').valueAsNumber);};
-el('port').oninput=()=>{ready=false;el('install').disabled=true;statusText('Check the new port before continuing.');};
+el('port').oninput=()=>{invalidateCheck();statusText('Check the new port before continuing.');};
 el('install').onclick=()=>perform('install',port);
 el('reveal').onclick=()=>perform('reveal');
 el('copy').onclick=async()=>{
