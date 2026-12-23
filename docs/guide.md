@@ -126,3 +126,7 @@ The search depends on the current desktop site's interface. It does not use a Yo
 ### Library browsing (v1.3 development candidate)
 
 The Catalog view also shows **Library**, **Liked songs**, **Playlists** and **Albums** when those exact navigation links are available on the current desktop YouTube Music page. These controls navigate the existing player to the corresponding visible library destination. Use **Open** on a loaded playlist or album to browse it; song rows can be added to the queue if the same identity and supported menu action can be verified. Up to 12 visible items are shown at a time; this is not an offline copy of the entire library. Unsupported navigation or unrecognized links are disabled rather than guessed.
+
+### Synchronized lyrics (v1.3 development candidate)
+
+Tap **Lyrics** when YouTube Music exposes its recognizable player tab. Music Deck mirrors the one active timed lyric line from that player, updating it as the site changes the active line. It does not fetch lyrics from another website, invent timestamps, or show old lyrics when the track identity changes. If the current layout only shows unsynchronized text or has no unambiguous active line, the panel says no synchronized line is available. Choose **Up next** to restore that actual player tab when available.
