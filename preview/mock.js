@@ -81,7 +81,7 @@ window.IS_MUSIC_DEMO=true;
     data.push[KEY]={data:{schema:2,rev,state:'ready',queueMode:'up-next',queuePage:page,queueOffset:pos,queueTotal:entries.length,
       track:track(),rows:visible.map((t,i)=>({...t,current:i===0,play:i>0,remove:i>0&&!t.autoplay,move:i>0&&!t.autoplay})),
       cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true,like:true,radio:true,catalogSearch:true,libraryHome:true,libraryLiked:true,libraryPlaylists:true,libraryAlbums:true,lyrics:true,upNext:true},
-      sleepDeadline,lyricsOpen,lyricLine:lyricsOpen?['Sample lyric line','Demo playback follows the sample clock'][Math.floor(position/8)%2]:'',liked:liked.has(track()),searchTransfer:transferAck,catalog:catalog.map(t=>({title:t.title,artist:t.artist,kind:t.kind||'song',add:!t.kind,open:!!t.kind})),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
+      sleepDeadline,lyricsOpen,lyricLine:lyricsOpen?['Sample lyric line','Demo playback follows the sample clock'][Math.floor(position/8)%2]:'',liked:liked.has(track()),searchTransfer:transferAck,catalog:catalog.map(t=>({title:t.title,artist:t.artist,kind:t.kind||'song',add:!t.kind,play:!t.kind,open:!!t.kind})),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
       repeatMode:['Repeat off','Repeat all','Repeat one'][repeat],observedAt:Date.now(),ack}};
     listeners.forEach(fn=>fn(data.push));
   };
@@ -126,7 +126,7 @@ window.IS_MUSIC_DEMO=true;
         case OP.VOLUME:volume=arg;break;
         case OP.PAGE:page=arg;break;
         case OP.PLAYER:if(arg===28||arg===29)lyricsOpen=arg===28;else if(arg>=16&&catalog[arg-16]?.tracks)catalog=catalog[arg-16].tracks;else ok=false;break;
-        case OP.SELECT:if(entries[actual(arg)]&&arg>0){pos=actual(arg);page=0;position=0;playing=true;}else ok=false;break;
+        case OP.SELECT:if(arg>=30&&arg<42){const item=catalog[arg-30];if(item&&!item.kind){entries=[{...item}];pos=0;page=0;position=0;playing=true;}else ok=false;}else if(entries[actual(arg)]&&arg>0){pos=actual(arg);page=0;position=0;playing=true;}else ok=false;break;
         case OP.REMOVE:if(entries[actual(arg)]&&arg>0)entries.splice(actual(arg),1);else ok=false;break;
         case OP.PLAY_NEXT:
         case OP.MOVE:{
