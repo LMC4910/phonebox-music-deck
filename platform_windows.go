@@ -97,3 +97,19 @@ func notify(s string) {
 func reveal(folder string) {
 	exec.Command(filepath.Join(os.Getenv("SystemRoot"), "explorer.exe"), folder).Start()
 }
+
+
+// A nonblocking exclusive byte-range lock is released by Windows at close or
+// process termination; no stale PID file or timestamp heuristic is needed.
+func lockNativeOwner(file *os.File) error {
+	var overlapped syscall.Overlapped
+	result, _, err := syscall.NewLazyDLL("kernel32.dll").NewProc("LockFileEx").Call(
+		file.Fd(), 3, 0, 1, 0, uintptr(unsafe.Pointer(&overlapped)))
+	if result != 0 {
+		return nil
+	}
+	if errors.Is(err, syscall.Errno(33)) || errors.Is(err, syscall.Errno(997)) {
+		return errProfileConflict
+	}
+	return err
+}

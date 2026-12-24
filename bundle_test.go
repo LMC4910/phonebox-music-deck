@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -331,5 +332,54 @@ func TestSearchFramesDoNotLeakEncodedQuery(t *testing.T) {
 	if err != nil || bytes.Contains(blob, []byte(`"token"`)) || bytes.Contains(blob, []byte("secret")) ||
 		!bytes.Contains(blob, []byte(`"status":"received"`)) {
 		t.Fatal("encoded text or query leaked to panel", err, string(blob))
+	}
+}
+
+func TestProfileExclusiveNativeOwner(t *testing.T) {
+	t.Chdir(t.TempDir())
+	first, err := claimNativeOwner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first()
+	if second, err := claimNativeOwner(); !errors.Is(err, errProfileConflict) {
+		if second != nil {
+			second()
+		}
+		t.Fatal("second native owner was not refused", err)
+	}
+	first()
+	second, err := claimNativeOwner()
+	if err != nil {
+		t.Fatal("lease was not released", err)
+	}
+	second()
+}
+
+func TestConflictingProfileGetsDiagnosticWithoutEndpointWrite(t *testing.T) {
+	t.Chdir(t.TempDir())
+	release, err := claimNativeOwner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	var request, response bytes.Buffer
+	payload := []byte(`{"op":"exchange","active":true,"stream":true,"port":8765}`)
+	binary.Write(&request, binary.LittleEndian, uint32(len(payload)))
+	request.Write(payload)
+	cfg := installation{Origin: "chrome-extension://test/"}
+	if err := host(cfg, cfg.Origin, &request, &response); err != nil {
+		t.Fatal(err)
+	}
+	var n uint32
+	if err := binary.Read(&response, binary.LittleEndian, &n); err != nil {
+		t.Fatal(err)
+	}
+	var reply object
+	if err := json.Unmarshal(response.Next(int(n)), &reply); err != nil || reply["ok"] != false || reply["error"] != errProfileConflict.Error() {
+		t.Fatal("missing conflict diagnostic", err, reply)
+	}
+	if _, err := os.Stat(endpointFile); !os.IsNotExist(err) {
+		t.Fatal("conflicting profile touched endpoint")
 	}
 }
