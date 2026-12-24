@@ -2,7 +2,9 @@
 
 The upstream [catalog requirements](https://github.com/ersinkoc/phonebox/blob/main/docs/COMMUNITY-ADDONS.md#adding-yours) require a public installable release, accurate data disclosures, and exact Agent versions and systems tested. The public v1.0.0 release predates this guard. The [Windows 1.1.0 community prerelease](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0) is the guarded release listed in the community catalog. PhoneBox fixed a [local permissions issue](https://github.com/ersinkoc/phonebox/security/advisories/GHSA-wfq2-6pcj-grmg) in 0.11.8. Use a current patched Agent rather than downgrading to 0.11.0.
 
-## Qualification checklist
+The merged v2.0.0 candidate is not yet qualified or published. Keep the existing catalog download and support claims unchanged until the [new candidate checklist](recovery-qualification.md) passes.
+
+## v1.1.0 qualification evidence
 
 - [x] Linux x64, official Agent 0.13.0 (release archive SHA-256 verified): fresh CLI install, idempotent reinstall, repair, upgrade and uninstall passed against isolated settings. All unrelated settings were retained and a stale revision was rejected without modifying settings. The repeatable `TestRealAgentSettingsLifecycle` test uses a mock Chrome registration, not a live browser or phone. Run `MUSIC_DECK_TEST_AGENT=/path/to/extracted/PhoneBoxAgent go test -v -run TestRealAgentSettingsLifecycle .` on Linux.
 - [x] Maintainer-confirmed Windows x64 + Chrome + paired Android on PhoneBox Agent 0.13.0 (December 23, 2026): install, Verify, repair, upgrade, uninstall and Play next passed. Exact Chrome and Android app version numbers were not recorded. macOS, ARM64 and native Linux paired-device qualification are deferred.

@@ -1,6 +1,6 @@
-# v1.2 paired-device recovery qualification
+# v2.0.0 candidate paired-device qualification
 
-This is a test plan, not a claim that v1.2 has shipped. Automated JavaScript, Chromium and packaged-bridge tests cover several of these behaviors; a real Windows + paired Android pass is still required. Use a disposable YouTube Music queue and the release candidate intended for testing; never downgrade PhoneBox to an unpatched Agent.
+This is a test plan for the merged cumulative release candidate, not a claim that v2.0.0 has shipped or passed physical tests. Automated JavaScript, Chromium and packaged-bridge tests cover several of these behaviors; a real Windows + paired Android pass is still required. Use a disposable YouTube Music queue and the release candidate intended for testing; never downgrade PhoneBox to an unpatched Agent.
 
 ## Record before testing
 
