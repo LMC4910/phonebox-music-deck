@@ -23,6 +23,7 @@ Dated entries describe published releases. The v2.0.0 candidate entry below is n
 
 ### Personalization and providers
 
+- Compact player while browsing Catalog/Recent, fixed Queue/Catalog/Recent navigation, single-row catalog actions, and a More sheet for radio, provider switch and timer.
 - Per-panel Standard, Compact, Full player, Landscape and Artwork layouts; configurable controls, artwork gesture, contrast-checked accents and optional screen wake lock.
 - Shared provider interface with an optional YouTube video adapter and an explicit provider chooser. Other providers evaluated, not supported.
 
