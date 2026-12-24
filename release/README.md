@@ -2,7 +2,7 @@
 
 ## Chrome Web Store
 
-1. Build with `python bundle.py` and check with `python tests/release_check.py`. The upload is `build/webstore/Music-Deck-1.1.0-Chrome.zip`. In Actions, extract the **chrome-web-store** artifact first. Only the inner ZIP goes to Google.
+1. Build with `python bundle.py` and check with `python tests/release_check.py`. The upload is `build/webstore/Music-Deck-2.0.0-Chrome.zip`. In Actions, extract the **chrome-web-store** artifact first. Only the inner ZIP goes to Google.
 2. Use the project's registered developer account and [Google's submission process](https://developer.chrome.com/docs/webstore/publish). Use [music-deck.png](music-deck.png) and [tile.png](tile.png) for the screenshot and small promotional tile. Regenerate both in `build/store-art` with `node release/store-art.cjs` after installing the [browser test tools](../CONTRIBUTING.md#browser-checks).
 3. Link the [privacy notice](../docs/privacy.md) from the published repository. Review the listing text, permissions, data disclosures and distribution settings against the actual build before submitting. Use deferred publication if you need to coordinate review with the desktop release.
 4. Set the GitHub Actions repository variable `MUSIC_DECK_STORE_ID` to the assigned 32-letter item ID. Test the new desktop build with that ID and a clean Chrome profile. Existing unpacked installations retain their path-based origin. New installations authorize only the store ID when configured. Do not ask an existing user to install both copies.
@@ -15,16 +15,22 @@ Requires Google Chrome, PhoneBox Agent and the Music Deck desktop bundle for Win
 
 ### Single purpose and permissions
 
-The extension connects one YouTube Music player to your paired PhoneBox controller.
+The extension connects the explicitly selected YouTube Music or optional YouTube watch-page player to your paired PhoneBox controller.
 
 | Permission | Reason |
 | --- | --- |
 | Storage | Keep local preferences, cached update information and transient connection state |
 | Native messaging | Connect to the local desktop bridge for PhoneBox controls and setup checks |
 | Scripting and music.youtube.com | Read the player and queue, dispatch user actions and reconnect to an already open player |
+| Alarms | Implement the explicit session-bound sleep timer without a persistent service |
+| Optional www.youtube.com host access | Only with user approval, control the identifiable watch-page video; no queue/library access |
 | i.ytimg.com and lh3.googleusercontent.com | Retrieve public artwork for the phone display |
 
 The extension contains its own scripts. GitHub returns release metadata. No executable code is loaded from the release API. For reviewer testing, provide the matching desktop build and [setup instructions](../docs/guide.md#guided-setup-in-v110).
+
+## Unsigned community draft
+
+The v2.0.0 candidate is for maintainer testing. Use the exact CI-tested Windows archive and a checksum containing only the attached Windows ZIP. Reserve the proposed tag name `community-v2.0.0` in a GitHub draft (not a public tag/release). Keep the signed `v2.0.0` tag lane untouched. The draft must identify the exact archive-producing commit; after the [paired-device checks](../docs/recovery-qualification.md) pass and the maintainer explicitly approves publication, ensure that commit is on main before publishing. If code changes during qualification, rebuild and retest rather than reusing old assets. Do not mark an unsigned release as latest stable.
 
 ## Desktop signing
 
