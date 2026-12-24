@@ -5,7 +5,11 @@ const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const {compareScreenshots}=require('./visual_compare.cjs');
 (async()=>{
-  const browser=await chromium.launch({headless:true});
+  // Use software rendering and consistent text rasterization for the visual
+  // restore comparison. Default GPU compositing varied two antialiased SVG
+  // edge pixels on the CI runner, despite identical geometry. Keep the
+  // existing pixel-difference threshold unchanged.
+  const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-lcd-text','--disable-font-subpixel-positioning']});
   try {
     const page=await browser.newPage({hasTouch:true,isMobile:true});
     const errors=[];
