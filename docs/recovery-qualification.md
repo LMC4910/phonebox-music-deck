@@ -1,6 +1,14 @@
-# v2.0.0 candidate paired-device qualification
+# v2.0.0 paired-device qualification
 
-This is a test plan for the merged cumulative release candidate, not a claim that v2.0.0 has shipped or passed physical tests. Automated JavaScript, Chromium and packaged-bridge tests cover several of these behaviors; a real Windows + paired Android pass is still required. Use a disposable YouTube Music queue and the release candidate intended for testing; never downgrade PhoneBox to an unpatched Agent.
+## Published v2.0.0 qualification evidence
+
+- [x] Exact [archive-producing candidate](https://github.com/LMC4910/phonebox-music-deck/commit/0d8fb801dd6c077f980b940b9da4ceb2d208c6e3); tree `284db1030115ff4380eb1edce2115320904d359d`. The merged release commit is `158da682c19ff9b4919394771e9ec00602865575` with the same tree.
+- [x] [Candidate CI](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51596385508) and [security](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51596385745); [restacked CI](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51601936996) and [security](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51601937045). Windows, Linux, Chromium, macOS archive and security checks passed. Native hardware qualification outside Windows x64 remains deferred.
+- [x] The maintainer confirmed all items in the paired Windows x64 + Chrome + Android checklist passed on December 24, 2026 and explicitly approved publication. Exact Windows build, Chrome and Android app versions and individual screenshots were not supplied; this is an aggregate maintainer report, not a claim of independent per-case verification.
+- [x] Published [Music Deck v2.0.0 Community Preview](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v2.0.0) (unsigned, Windows x64 qualified, PhoneBox Agent 0.13.0). Archive SHA-256: `904189a1efba72da59d4e92ed9489b7c27890a85ab467830c10bec9161e4a206`.
+- The previous v1.1.0 remains available; Chrome Store/signing, macOS, native Linux and ARM64 physical qualification are separate.
+
+The detailed plan below remains reusable for future regression qualification; the original per-case evidence cells were not populated. Use a disposable queue and never downgrade PhoneBox to an unpatched Agent.
 
 ## Record before testing
 
@@ -34,7 +42,7 @@ The candidate must allow only the exact Agent release validated for internal set
 | Opt-out | Turn off PhoneBox controls and select **Save changes**; verify after reconnect | Sharing and artwork requests stop; no reconnect enables sharing or replays commands. Re-enable only deliberately. | Pending |
 | Unsupported Agent | With a disposable mock/isolated Agent advertising a different version, attempt setup/check/repair | Clear version refusal before settings reads or writes; no config changes. Do not replace or downgrade the normal Agent. | Pending |
 
-## Release gates
+## Release gates for future updates
 
 - [ ] All tests on the exact candidate commit pass in CI, including Chromium and desktop packaging checks.
 - [ ] The paired Windows x64 + Chrome + Android cases above pass; document actual platform and app versions.
@@ -42,7 +50,7 @@ The candidate must allow only the exact Agent release validated for internal set
 - [ ] Privacy notice and catalog disclosures still match the released code; release notes link exact supported builds.
 - [ ] Store/signing remains a separate distribution track if the community bundle is unsigned. No publication before the owner approves the tested build.
 
-## v1.3 sleep timer (separate candidate)
+## v1.3 sleep timer 
 
 On Windows + paired Android, with current candidate installed and a disposable playing queue:
 
@@ -52,14 +60,14 @@ On Windows + paired Android, with current candidate installed and a disposable p
 - Verify a Chrome worker suspension preserves the timer in the same browser session, while closing Chrome clears it. No track or artist is saved for this feature.
 - Verify an older bridge/widget combination never advertises the timer as available.
 
-## v1.3 current-track like and radio (development candidate)
+## v1.3 current-track like and radio 
 
 - With a disposable song not already liked, tap **Like song**, check the desktop's like state, then tap **Unlike song** and verify the original state is restored. Repeat after changing songs on the computer before sending a stale command. No other track should be changed.
 - Use two queue entries with the same displayed title but different video identities; verify that the stale action does not change the replacement song.
 - Open **More**, select **Start radio**, then confirm the warning; cancel once and verify the queue is unchanged. Confirm with a disposable queue and verify the desktop shows the same seed's new radio queue. If the destination or layout is not recognized, the app must report unsupported/unconfirmed rather than taking another menu action.
 - Check phone controls hide on unsupported/ambiguous captures and that no video identifier or liked-song history is added to the redacted logs. These fixtures are not evidence that every real YouTube Music layout supports the feature.
 
-## v1.3 catalog search (development candidate)
+## v1.3 catalog search 
 
 - Confirm the desktop search bar is available, open **Catalog** on Android, and search a disposable song. Check the actual desktop route, matching loaded results (including a non-ASCII query), and that audio/queue continues unless the site itself changes it. Search again immediately; stale prior results must never be actionable. Verify the fixed tabs, compact controls during browsing, expand/collapse, and return to the regular Queue view; test portrait and landscape.
 - Add a result using **Add** (Add to queue). Confirm the intended video is appended exactly once, with the current song unchanged. Repeat with two similarly named songs; stale result revisions and ambiguous menus must refuse safely. Do not hover over the PC result: the menu still needs to work. Tap **Play** (Play now) for a different result and verify the exact song starts; the queue may be replaced.
@@ -72,14 +80,14 @@ On Windows + paired Android, with current candidate installed and a disposable p
 
 - Verify Recent songs is unchecked after installation and the paired phone has no recent list. Explicitly enable and save it, play two disposable songs, and confirm the titles and artists appear in the expected order. Replay one after acknowledging the queue replacement warning; only the exact song should open and playback must actually advance. Verify stale list revisions, multiple players and opt-out refuse safely. Close/restart Chrome and confirm session history has cleared. Disable history and verify no additional recent records are created; examine local diagnostic exports for no song identifiers.
 
-## v1.4 appearance qualification (development candidate)
+## v1.4 appearance qualification 
 
 - On the actual Android panel, test all five layouts in portrait and landscape, including the narrowest panel size. Core Play/Resume and Appearance must remain touch accessible and Reset must restore Standard.
 - Hide and restore optional controls, reopen the widget and verify preferences remain local where WebView storage allows. Check artwork accents against the dark background and the fallback with missing/monochrome art.
 - Enable swipe on artwork: a deliberate horizontal swipe skips in the chosen direction; vertical scrolling, queue drag and stale track gestures must not trigger another playback command. Turn it off and verify swipes no longer control playback.
 - Enable Keep screen awake specifically in Artwork view, observe supported or unavailable status, then leave the view and verify the wake lock releases. The widget should not imply phone-wide always-on display support.
 
-## v2 provider switching (development candidate)
+## v2 provider switching 
 
 - On Windows + Chrome + paired Android, install the exact candidate. Verify YouTube video access is off by default, then enable it and accept Chrome's optional permission. Open one ordinary YouTube watch tab with a disposable video and one YouTube Music player. Confirm the phone offers both even if one is paused.
 - Select YouTube and try explicit Play, Pause, Seek, Volume, and optional sleep pause. Verify only that video changes and that queue/library/Resume controls are not represented as supported by YouTube. Open **More → Switch player** and return to YouTube Music and verify the original disposable queue can still be browsed and controlled.
