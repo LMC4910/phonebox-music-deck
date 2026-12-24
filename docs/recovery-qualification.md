@@ -1,0 +1,42 @@
+# v1.2 paired-device recovery qualification
+
+This is a test plan, not a claim that v1.2 has shipped. Automated JavaScript, Chromium and packaged-bridge tests cover several of these behaviors; a real Windows + paired Android pass is still required. Use a disposable YouTube Music queue and the release candidate intended for testing; never downgrade PhoneBox to an unpatched Agent.
+
+## Record before testing
+
+| Item | Value |
+| --- | --- |
+| Music Deck commit, version and archive SHA-256 | |
+| Windows edition/build and processor architecture | |
+| Chrome version and selected profile | |
+| PhoneBox Agent version, port | |
+| Android version and PhoneBox app version | |
+| Date and tester | |
+
+The candidate must allow only the exact Agent release validated for internal settings operations. Run the guided setup and **Verify** with a playing track. Do not edit settings while setup is running. Keep diagnostic exports local and review before sharing; omit listening data, credentials and private setup URLs.
+
+## Functional recovery cases
+
+| Test | Steps | Expected result | Result / evidence |
+| --- | --- | --- | --- |
+| Cold Resume | Play a disposable track, pause, close Chrome, tap Resume once | Existing YouTube Music session resumes if available; only one music window launches. No guessed track or account. | Pending |
+| Repeated Resume | Close the player; tap Resume several times during launch | A single launch; playback is confirmed only when media time advances. | Pending |
+| Sleep and wake | Pause or play, put the Windows PC to sleep for >15 seconds, then wake | No stale Playing indication; worker reconnects and displays the actual player state. No old command replays. | Pending |
+| Agent restart | Stop the test Agent while playing; wait through the capped retry sequence; restart it | Failure status appears; retries are spaced, fresh state returns automatically. A new Play/Pause operates on the current revision only. | Pending |
+| Manual recovery | During a temporary Agent outage, reopen Agent and select **Check setup** | Check runs immediately and resumes fresh state on success without waiting for background backoff. | Pending |
+| Browser restart | Restart Chrome with extension approval intact | The extension rediscovers the available player; no duplicate window or native registration. | Pending |
+| Phone Wi-Fi interrupted | With desktop player running, briefly disconnect/reconnect the paired phone | Expired playback clears; refreshed state and queue appear on reconnect. No commands queued while disconnected are replayed. | Pending |
+| Desktop interaction | Change track or reorder on PC just before a stale phone action | Stale action is rejected; updated queue is shown. | Pending |
+| Two players | Open two playing music windows; choose one from phone | The selected player alone responds; ambiguous commands are blocked. | Pending |
+| Multiple Chrome profiles | Use the intended profile; open a second profile without the extension | No unintended profile launch or control; settings preserve the selected profile. | Pending |
+| Long queue | Load a queue >30 tracks, move to a later page, choose Play next | Current-track marker persists and the intended loaded row moves next; no duplicate-title mismatch. | Pending |
+| Opt-out | Turn off PhoneBox controls and select **Save changes**; verify after reconnect | Sharing and artwork requests stop; no reconnect enables sharing or replays commands. Re-enable only deliberately. | Pending |
+| Unsupported Agent | With a disposable mock/isolated Agent advertising a different version, attempt setup/check/repair | Clear version refusal before settings reads or writes; no config changes. Do not replace or downgrade the normal Agent. | Pending |
+
+## Release gates
+
+- [ ] All tests on the exact candidate commit pass in CI, including Chromium and desktop packaging checks.
+- [ ] The paired Windows x64 + Chrome + Android cases above pass; document actual platform and app versions.
+- [ ] Any untested platform or Agent version stays explicitly unqualified. macOS/ARM64/native Linux claims require separate physical validation.
+- [ ] Privacy notice and catalog disclosures still match the released code; release notes link exact supported builds.
+- [ ] Store/signing remains a separate distribution track if the community bundle is unsigned. No publication before the owner approves the tested build.
