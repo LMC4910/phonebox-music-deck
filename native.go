@@ -48,7 +48,7 @@ func validToken(n int64) bool {
 	case 2, 3, 5, 6, 13:
 		return arg == 0
 	case 12:
-		return arg < 28
+		return arg < 30
 	case 14:
 		return true
 	case 15:
@@ -110,7 +110,7 @@ func sanitize(s object) ([]byte, error) {
 	for _, k := range []string{"title", "artist", "album"} {
 		track[k] = clean(obj(s["track"])[k], 130)
 	}
-	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums"} {
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums", "lyrics", "upNext"} {
 		cap[k] = obj(s["cap"])[k] == true
 	}
 	out["track"] = track
@@ -128,6 +128,12 @@ func sanitize(s object) ([]byte, error) {
 		out["provider"] = s["provider"]
 	}
 	out["cap"] = cap
+	if cap["lyrics"] == true {
+		out["lyricsOpen"] = s["lyricsOpen"] == true
+		if s["lyricsOpen"] == true {
+			out["lyricLine"] = clean(s["lyricLine"], 240)
+		}
+	}
 	if cap["like"] == true {
 		out["liked"] = s["liked"] == true
 	}

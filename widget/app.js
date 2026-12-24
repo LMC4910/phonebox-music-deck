@@ -411,6 +411,12 @@
     like.disabled=blocked||like.hidden;
     like.textContent=state.liked===true?'Unlike song':'Like song';
     like.setAttribute('aria-pressed',String(live&&state.liked===true));
+    const lyrics=$('lyricsTrack');
+    lyrics.hidden=!live||cap.lyrics!==true;lyrics.disabled=blocked||lyrics.hidden||state.lyricsOpen===true&&cap.upNext!==true;
+    lyrics.textContent=state.lyricsOpen===true?'Up next':'Lyrics';
+    lyrics.setAttribute('aria-pressed',String(live&&state.lyricsOpen===true));
+    $('lyricLine').hidden=!live||state.lyricsOpen!==true||cap.lyrics!==true;
+    $('lyricLine').textContent=live&&state.lyricsOpen===true&&typeof state.lyricLine==='string'&&state.lyricLine?state.lyricLine:'No synchronized line available.';
     const radio=$('radioTrack');
     radio.hidden=!live||cap.radio!==true;radio.disabled=blocked||radio.hidden;
     if(radioRevision!==null&&(!live||cap.radio!==true||radioRevision!==state.rev)){
@@ -484,6 +490,7 @@
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
   $('likeTrack').onclick=()=>{if(state.cap?.like===true)issue(OP.REFRESH,state.liked===true?10:9);};
+  $('lyricsTrack').onclick=()=>{if(state.cap?.lyrics===true)issue(OP.PLAYER,state.lyricsOpen===true?29:28);};
   $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){radioRevision=state.rev;$('radioDialog').showModal();}};
   $('radioCancel').onclick=()=>{radioRevision=null;$('radioDialog').close();};
   $('radioConfirm').onclick=()=>{

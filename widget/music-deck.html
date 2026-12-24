@@ -42,7 +42,7 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(22px,7vw,32px);letter-spacing:-.04em;line-height:1.12;margin:6px 0;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .meta,.subtitle,.track{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{font-size:16px;color:var(--dim)}
-.track-actions{display:flex;flex-wrap:wrap;gap:5px} #likeTrack,#radioTrack{color:var(--dim);padding:0 8px;min-height:36px;background:var(--field);margin-top:4px} #likeTrack[aria-pressed=true]{color:var(--accent)}
+.track-actions{display:flex;flex-wrap:wrap;gap:5px} #likeTrack,#radioTrack,#lyricsTrack{color:var(--dim);padding:0 8px;min-height:36px;background:var(--field);margin-top:4px} #likeTrack[aria-pressed=true]{color:var(--accent)}
 #album{font-size:13px;color:var(--muted);margin-top:2px}
 .seek{margin-top:10px}
 .clock{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:-6px;pointer-events:none}
@@ -81,6 +81,7 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
 #repeat[data-single=true]:before{content:"1";position:absolute;font-size:10px;line-height:11px;font-weight:700}
 .volume{gap:12px;color:var(--muted)}
 .volume svg{width:18px;height:18px}
+.lyric-line{font-size:18px;font-weight:600;line-height:1.4;text-align:center;padding:10px 4px;color:var(--accent);max-height:104px;overflow:auto}
 .sleep-timer:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--muted)}
 .sleep-timer select,.sleep-timer button{font:inherit;color:inherit;background:var(--field);border:1px solid var(--dim);border-radius:8px;padding:8px;min-height:36px}
 .sleep-timer select{max-width:45%}
@@ -182,7 +183,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   <section class="now" aria-label="Now playing">
     <div class="hero">
       <div class="art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0m11-2a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0"/></svg><img id="art" alt="" hidden></div>
-      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button></div></div>
+      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button><button id="lyricsTrack" type="button" aria-pressed="false" hidden>Lyrics</button></div></div>
     </div>
     <div class="seek"><span class="rail"><input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek" disabled></span><div class="clock"><span id="at">0:00</span><span id="duration">0:00</span></div></div>
     <div class="transport">
@@ -193,6 +194,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
       <button class="control" id="repeat" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V9a3 3 0 0 1 3-3h14l-3-3m3 3-3 3m4 4v2a3 3 0 0 1-3 3H4l3 3m-3-3 3-3"/></svg><span class="name">Repeat</span></button>
     </div>
     <label class="volume"><span class="sr">Volume</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/></svg><span class="rail"><input id="volume" type="range" min="0" max="100" value="0" disabled></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l5-4v14l-5-4H2Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></label>
+    <p id="lyricLine" class="lyric-line" hidden></p>
     <div id="sleepTimer" class="sleep-timer" hidden><label for="sleepPreset">Sleep timer</label><select id="sleepPreset"><option value="2">5 min</option><option value="3">15 min</option><option value="4" selected>30 min</option><option value="5">45 min</option><option value="6">60 min</option><option value="7">90 min</option><option value="8">120 min</option></select><button type="button" id="sleepSet">Set</button><button type="button" id="sleepCancel" hidden>Cancel</button><span id="sleepRemaining" aria-live="off"></span></div>
     <p id="status" role="status">Open this widget in PhoneBox.</p>
   </section>
@@ -236,7 +238,7 @@ globalThis.MusicProtocol = (() => {
   function pack(rev, op, arg=0) {
     if (!Number.isInteger(rev) || rev < 1 || rev > MAX_REV || !Number.isInteger(op) || op < 1 || op > 15
         || (op===OP.PLAY_NEXT&&(arg<1||arg>=MAX_ROWS))
-        || (op===OP.REFRESH&&!searchFrame(rev,arg)) || (op===OP.PLAYER&&arg>=28) || (op===OP.RESUME&&arg!==0)
+        || (op===OP.REFRESH&&!searchFrame(rev,arg)) || (op===OP.PLAYER&&arg>=30) || (op===OP.RESUME&&arg!==0)
         || !Number.isInteger(arg) || arg < 0 || arg >= SLOT) return null;
     return rev*STRIDE + op*SLOT + arg;
   }
@@ -731,6 +733,12 @@ globalThis.MusicSearchWire=(()=>{
     like.disabled=blocked||like.hidden;
     like.textContent=state.liked===true?'Unlike song':'Like song';
     like.setAttribute('aria-pressed',String(live&&state.liked===true));
+    const lyrics=$('lyricsTrack');
+    lyrics.hidden=!live||cap.lyrics!==true;lyrics.disabled=blocked||lyrics.hidden||state.lyricsOpen===true&&cap.upNext!==true;
+    lyrics.textContent=state.lyricsOpen===true?'Up next':'Lyrics';
+    lyrics.setAttribute('aria-pressed',String(live&&state.lyricsOpen===true));
+    $('lyricLine').hidden=!live||state.lyricsOpen!==true||cap.lyrics!==true;
+    $('lyricLine').textContent=live&&state.lyricsOpen===true&&typeof state.lyricLine==='string'&&state.lyricLine?state.lyricLine:'No synchronized line available.';
     const radio=$('radioTrack');
     radio.hidden=!live||cap.radio!==true;radio.disabled=blocked||radio.hidden;
     if(radioRevision!==null&&(!live||cap.radio!==true||radioRevision!==state.rev)){
@@ -804,6 +812,7 @@ globalThis.MusicSearchWire=(()=>{
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
   $('likeTrack').onclick=()=>{if(state.cap?.like===true)issue(OP.REFRESH,state.liked===true?10:9);};
+  $('lyricsTrack').onclick=()=>{if(state.cap?.lyrics===true)issue(OP.PLAYER,state.lyricsOpen===true?29:28);};
   $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){radioRevision=state.rev;$('radioDialog').showModal();}};
   $('radioCancel').onclick=()=>{radioRevision=null;$('radioDialog').close();};
   $('radioConfirm').onclick=()=>{

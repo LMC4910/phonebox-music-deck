@@ -606,3 +606,24 @@ test('library links and collection entries are exact same-origin navigation, not
   assert.equal((await doit(OP.REFRESH,29)).ack.status,'ok');
   assert.equal(doc.location.search,'?list=LM');
 });
+test('lyrics mirror only one actual active line and clear old lines on track transition',async()=>{
+  const {p,doc,fx,playback,doit}=duplicates();
+  let active='up next',nodes=[];
+  const visible={isConnected:true,getClientRects:()=>[1],getAttribute:()=>null};
+  const tab=name=>({...visible,textContent:name,getAttribute:k=>k==='aria-selected'?String(active===name.toLowerCase()):null,click(){active=name.toLowerCase();}});
+  const lyricsTab=tab('Lyrics'),nextTab=tab('Up next');
+  const line=(title,on=true)=>({...visible,textContent:title,getAttribute:k=>k==='aria-current'?String(on):null});
+  const first=line('Sample first line'),second=line('Sample other line',false);
+  nodes=[first,second];
+  const root={querySelectorAll:()=>nodes,getAttribute:()=>null};
+  const prior=doc.querySelector;
+  doc.querySelector=s=>s.includes('ytmusic-player-lyrics-renderer')?root:prior(s);
+  doc.querySelectorAll=s=>s.includes('ytmusic-player-page')?[lyricsTab,nextTab]:[];
+  let sample=p.capture();assert.equal(sample.cap.lyrics,true);assert.equal(sample.lyricLine,'');
+  sample=await doit(OP.PLAYER,28);assert.equal(sample.ack.status,'ok');assert.equal(sample.lyricLine,'Sample first line');
+  playback.video_id=fx.rows[0].data.videoId;
+  sample=p.capture();assert.equal(sample.lyricLine,'');
+  nodes=[line('Sample new line')];assert.equal(p.capture().lyricLine,'Sample new line');
+  nodes.push(line('Ambiguous active line'));assert.equal(p.capture().lyricLine,'');
+  sample=await doit(OP.PLAYER,29);assert.equal(sample.ack.status,'ok');assert.equal(sample.lyricsOpen,false);
+});
