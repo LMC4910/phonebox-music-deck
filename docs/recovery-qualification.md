@@ -46,7 +46,7 @@ The candidate must allow only the exact Agent release validated for internal set
 
 On Windows + paired Android, with current candidate installed and a disposable playing queue:
 
-- Choose 5 minutes, then verify the visible countdown and Cancel. Set it again and let it expire; confirm the same YouTube Music tab pauses once without opening a new window.
+- Open **More**, choose 5 minutes, then verify the visible countdown and Cancel. Set it again and let it expire; confirm the same YouTube Music tab pauses once without opening a new window.
 - Repeat while the local Agent is stopped but Chrome is running. Reconnect the Agent and check that the timer is cleared. The phone cannot change the timer while disconnected.
 - Switch the controlled player, close the tab, turn off Music Deck controls, or change the profile before expiry. Verify no different player pauses. If the PC wakes more than 30 seconds after the deadline, no deferred pause is attempted.
 - Verify a Chrome worker suspension preserves the timer in the same browser session, while closing Chrome clears it. No track or artist is saved for this feature.
@@ -56,13 +56,13 @@ On Windows + paired Android, with current candidate installed and a disposable p
 
 - With a disposable song not already liked, tap **Like song**, check the desktop's like state, then tap **Unlike song** and verify the original state is restored. Repeat after changing songs on the computer before sending a stale command. No other track should be changed.
 - Use two queue entries with the same displayed title but different video identities; verify that the stale action does not change the replacement song.
-- Confirm the **Start radio** warning; cancel once and verify the queue is unchanged. Confirm with a disposable queue and verify the desktop shows the same seed's new radio queue. If the destination or layout is not recognized, the app must report unsupported/unconfirmed rather than taking another menu action.
+- Open **More**, select **Start radio**, then confirm the warning; cancel once and verify the queue is unchanged. Confirm with a disposable queue and verify the desktop shows the same seed's new radio queue. If the destination or layout is not recognized, the app must report unsupported/unconfirmed rather than taking another menu action.
 - Check phone controls hide on unsupported/ambiguous captures and that no video identifier or liked-song history is added to the redacted logs. These fixtures are not evidence that every real YouTube Music layout supports the feature.
 
 ## v1.3 catalog search (development candidate)
 
-- Confirm the desktop search bar is available, open **Catalog** on Android, and search a disposable song. Check the actual desktop route, matching loaded results (including a non-ASCII query), and that audio/queue continues unless the site itself changes it. Search again immediately; stale prior results must never be actionable.
-- Add a result with **Add to queue**. Confirm the intended video is appended exactly once, with the current song unchanged. Repeat with two similarly named songs; stale result revisions and ambiguous menus must refuse safely. Do not hover over the PC result: the menu still needs to work. Tap **Play now** for a different result and verify the exact song starts; the queue may be replaced.
+- Confirm the desktop search bar is available, open **Catalog** on Android, and search a disposable song. Check the actual desktop route, matching loaded results (including a non-ASCII query), and that audio/queue continues unless the site itself changes it. Search again immediately; stale prior results must never be actionable. Verify the fixed tabs, compact controls during browsing, expand/collapse, and return to the regular Queue view; test portrait and landscape.
+- Add a result using **Add** (Add to queue). Confirm the intended video is appended exactly once, with the current song unchanged. Repeat with two similarly named songs; stale result revisions and ambiguous menus must refuse safely. Do not hover over the PC result: the menu still needs to work. Tap **Play** (Play now) for a different result and verify the exact song starts; the queue may be replaced.
 - Cancel mid-transfer and interrupt the phone connection. Verify no query executes after a partial transfer, expiry, source switch or a desktop interaction. Only a fully acknowledged, explicit search should submit.
 - Test a short query and the maximum supported 96-byte query over the actual numeric shortcut transport. Record responsiveness, and inspect local Music Deck logs and PhoneBox snapshot data for no plaintext query or encoded numeric frame tokens. The YouTube Music website itself can record the query normally.
 
@@ -82,7 +82,7 @@ On Windows + paired Android, with current candidate installed and a disposable p
 ## v2 provider switching (development candidate)
 
 - On Windows + Chrome + paired Android, install the exact candidate. Verify YouTube video access is off by default, then enable it and accept Chrome's optional permission. Open one ordinary YouTube watch tab with a disposable video and one YouTube Music player. Confirm the phone offers both even if one is paused.
-- Select YouTube and try explicit Play, Pause, Seek, Volume, and optional sleep pause. Verify only that video changes and that queue/library/Resume controls are not represented as supported by YouTube. Switch player back to YouTube Music and verify the original disposable queue can still be browsed and controlled.
+- Select YouTube and try explicit Play, Pause, Seek, Volume, and optional sleep pause. Verify only that video changes and that queue/library/Resume controls are not represented as supported by YouTube. Open **More → Switch player** and return to YouTube Music and verify the original disposable queue can still be browsed and controlled.
 - During a watch-page transition or an advertisement, confirm the ordinary YouTube adapter refuses stale/mismatched video identity instead of acting on the replacement. Revoking optional website access or disabling the option must stop capture and return the remaining YouTube Music source.
 - Record the exact Chrome, PhoneBox Agent, paired Android and candidate versions. Do not claim Spotify, Apple Music, SoundCloud or local desktop-player support from these checks.
 
