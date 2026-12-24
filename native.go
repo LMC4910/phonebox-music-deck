@@ -242,7 +242,10 @@ func sanitize(s object) ([]byte, error) {
 			case "playlist", "album":
 				entry["kind"], entry["open"] = row["kind"], row["open"] == true
 			default:
-				entry["kind"], entry["add"] = "song", row["add"] == true
+				entry["kind"], entry["add"], entry["play"] = "song", row["add"] == true, row["play"] == true
+				if entry["add"] != true && (row["addUnavailable"] == "menu" || row["addUnavailable"] == "queue") {
+					entry["addUnavailable"] = row["addUnavailable"]
+				}
 			}
 			results = append(results, entry)
 			if len(results) >= 12 {

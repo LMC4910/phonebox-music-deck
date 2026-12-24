@@ -18,7 +18,7 @@ Dated entries describe published releases. The v2.0.0 candidate entry below is n
 
 - Session-only sleep timer with capability and source checks.
 - Explicit current-song like/unlike and radio confirmation.
-- Bounded catalog search over the numeric shortcut, loaded result add-to-queue, and visible library collection navigation.
+- Bounded catalog search over the numeric shortcut, loaded result Add to queue (including hover-only menus), Play now, and visible library collection navigation.
 - Active synchronized lyric line, and separately opted-in session-only recent song replay.
 
 ### Personalization and providers

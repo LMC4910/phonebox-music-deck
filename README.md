@@ -26,7 +26,7 @@ Control YouTube Music on your computer from a paired [PhoneBox](https://github.c
 ### New in the v2.0.0 candidate (not yet shipped)
 
 - Safer reconnect and Resume, optional exact-position checkpoint, and prevention of conflicting Chrome profile ownership.
-- Catalog search and loaded-result queue addition, library browsing, likes, radio, synchronized lyric line, sleep timer, and opt-in recent-song replay.
+- Catalog search and loaded-result queue addition and Play now, library browsing, likes, radio, synchronized lyric line, sleep timer, and opt-in recent-song replay.
 - Five per-panel layouts and configurable controls, artwork accents and optional gesture/wake-lock settings.
 - A shared player interface for YouTube Music and **optional YouTube watch-page** playback (play/pause, seek and volume; no video queue editing). Other providers have been evaluated, not implemented.
 

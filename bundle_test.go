@@ -404,3 +404,18 @@ func TestConflictingProfileGetsDiagnosticWithoutEndpointWrite(t *testing.T) {
 		t.Fatal("conflicting profile touched endpoint")
 	}
 }
+
+
+func TestCatalogActionProjection(t *testing.T) {
+    for arg := int64(30); arg < 42; arg++ {
+        if !validToken(16384+8*1024+arg) { t.Fatal("catalog Play now rejected",arg) }
+    }
+    state := object{"schema": 2.0,"state":"ready","catalog":[]any{
+        object{"title":"Result","kind":"song","play":true,"add":false,"addUnavailable":"queue","videoId":"PRIVATE"},
+        object{"title":"Collection","kind":"album","play":true,"open":true},
+    }}
+    blob,e:=sanitize(state)
+    if e!=nil || !bytes.Contains(blob,[]byte(`"play":true`)) || !bytes.Contains(blob,[]byte(`"addUnavailable":"queue"`)) || bytes.Contains(blob,[]byte("PRIVATE")) {
+        t.Fatal("catalog action projection",e,string(blob))
+    }
+}
