@@ -80,6 +80,9 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
 #repeat[data-single=true]:before{content:"1";position:absolute;font-size:10px;line-height:11px;font-weight:700}
 .volume{gap:12px;color:var(--muted)}
 .volume svg{width:18px;height:18px}
+.sleep-timer:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--muted)}
+.sleep-timer select,.sleep-timer button{font:inherit;color:inherit;background:var(--field);border:1px solid var(--dim);border-radius:8px;padding:8px;min-height:36px}
+.sleep-timer select{max-width:45%}
 .volume .rail{--fill:var(--dim);--radius:5px;--size:3px}
 #status{min-height:22px;font-size:12px;color:var(--dim);text-align:center;line-height:1.35;overflow-wrap:anywhere}
 #status.error{color:var(--warn)}
@@ -181,6 +184,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
       <button class="control" id="repeat" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V9a3 3 0 0 1 3-3h14l-3-3m3 3-3 3m4 4v2a3 3 0 0 1-3 3H4l3 3m-3-3 3-3"/></svg><span class="name">Repeat</span></button>
     </div>
     <label class="volume"><span class="sr">Volume</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/></svg><span class="rail"><input id="volume" type="range" min="0" max="100" value="0" disabled></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l5-4v14l-5-4H2Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></label>
+    <div id="sleepTimer" class="sleep-timer" hidden><label for="sleepPreset">Sleep timer</label><select id="sleepPreset"><option value="2">5 min</option><option value="3">15 min</option><option value="4" selected>30 min</option><option value="5">45 min</option><option value="6">60 min</option><option value="7">90 min</option><option value="8">120 min</option></select><button type="button" id="sleepSet">Set</button><button type="button" id="sleepCancel" hidden>Cancel</button><span id="sleepRemaining" aria-live="off"></span></div>
     <p id="status" role="status">Open this widget in PhoneBox.</p>
   </section>
   <section class="queue" aria-labelledby="qTitle">
@@ -210,7 +214,7 @@ globalThis.MusicProtocol = (() => {
   function pack(rev, op, arg=0) {
     if (!Number.isInteger(rev) || rev < 1 || rev > MAX_REV || !Number.isInteger(op) || op < 1 || op > 15
         || (op===OP.PLAY_NEXT&&(arg<1||arg>=MAX_ROWS))
-        || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
+        || (op===OP.REFRESH&&arg>8) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
         || !Number.isInteger(arg) || arg < 0 || arg >= SLOT) return null;
     return rev*STRIDE + op*SLOT + arg;
   }
@@ -291,7 +295,7 @@ window.IS_MUSIC_DEMO=true;
   if(window.location?.search==='?autoplay=1'){
     entries.push(...Array.from({length:34},(_,i)=>({...entries[i%6],title:entries[i%6].title+' · '+(i+7),autoplay:true})));
   }
-  let page=0;
+  let page=0,sleepDeadline=0;
   const actual=i=>pos+i+(i?page*29:0);
   let pos=0, position=44, playing=false,volume=66,repeat=0,shuffle=false,rev=87654,ack=null,last=Date.now();
   const listeners=new Set();
@@ -303,8 +307,8 @@ window.IS_MUSIC_DEMO=true;
     const visible=[track(),...entries.slice(actual(1),actual(1)+29)];
     data.push[KEY]={data:{schema:2,rev,state:'ready',queueMode:'up-next',queuePage:page,queueOffset:pos,queueTotal:entries.length,
       track:track(),rows:visible.map((t,i)=>({...t,current:i===0,play:i>0,remove:i>0&&!t.autoplay,move:i>0&&!t.autoplay})),
-      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true},
-      provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
+      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true},
+      sleepDeadline,provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
       repeatMode:['Repeat off','Repeat all','Repeat one'][repeat],observedAt:Date.now(),ack}};
     listeners.forEach(fn=>fn(data.push));
   };
@@ -312,6 +316,7 @@ window.IS_MUSIC_DEMO=true;
   setInterval(()=>{
     const now=Date.now();
     if(playing){position=Math.min(track().duration,position+(now-last)/1000);}
+    if(sleepDeadline&&now>=sleepDeadline){playing=false;sleepDeadline=0;}
     last=now;upload();
   },1000);
   window.phonebox={data,on(type,fn){if(type==='push')listeners.add(fn);},async run(id,token){
@@ -343,7 +348,7 @@ window.IS_MUSIC_DEMO=true;
           if(shuffle)entries.splice(pos+1,queued.length,...queued.reverse());
           break;}
         case OP.REPEAT:repeat=(repeat+1)%3;break;
-        case OP.REFRESH:break;
+        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg>=2)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
         default:ok=false;
       }
     }
@@ -432,7 +437,7 @@ window.IS_MUSIC_DEMO=true;
     // Each acknowledgement rotates the revision. Serialize sends but let users
     // adjust other controls. Never rebase a queue operation onto another snapshot.
     if(pending){
-      if(wake||pending.op===OP.RESUME||[OP.PLAYER,OP.SELECT,OP.REMOVE,OP.MOVE,OP.PAGE,OP.PLAY_NEXT].includes(op))return;
+      if(wake||(op===OP.REFRESH&&arg>0)||pending.op===OP.RESUME||[OP.PLAYER,OP.SELECT,OP.REMOVE,OP.MOVE,OP.PAGE,OP.PLAY_NEXT].includes(op))return;
       if(slider(op)&&pending.op===op&&pending.arg===arg)waiting.delete(op);
       else if(slider(op)||pending.op!==op)waiting.set(op,{arg,track:trackKey(),until:Date.now()+4000});
       paint();return;
@@ -616,6 +621,18 @@ window.IS_MUSIC_DEMO=true;
     $('seek').setAttribute('aria-valuetext',at+' of '+clock(duration));
     if($('at').textContent!==at)$('at').textContent=at;
   }
+  function paintSleep(){
+    const panel=$('sleepTimer');
+    if(!panel)return;
+    const can=available()&&state.cap?.sleepTimer===true;
+    panel.hidden=!can;
+    const seconds=can&&Number.isFinite(state.sleepDeadline)?Math.max(0,Math.ceil((state.sleepDeadline-state.observedAt-Math.max(0,Date.now()-receivedAt))/1000)):0;
+    $('sleepRemaining').textContent=seconds>0?clock(seconds):'';
+    $('sleepCancel').hidden=seconds===0;
+    $('sleepSet').disabled=!can||!!pending;
+    $('sleepCancel').disabled=!can||!!pending;
+    $('sleepPreset').disabled=!can||!!pending;
+  }
   let wasFresh=false;
   function paint(){
     wasFresh=fresh();
@@ -669,6 +686,7 @@ window.IS_MUSIC_DEMO=true;
     const repeat=valid?state.repeatMode||'':'';
     controlText('repeat',/repeat one|repeat song/i.test(repeat)?'Repeat 1':/repeat all/i.test(repeat)?'Repeat all':'Repeat');
     $('repeat').setAttribute('aria-pressed',String(/repeat (one|song|all)/i.test(repeat)));
+    paintSleep();
     progress(valid);
     $('duration').textContent=clock(valid?state.duration:0);
     if(!volumeEngaged&&pending?.op!==OP.VOLUME&&!waiting.has(OP.VOLUME))$('volume').value=String(valid?Number(state.volume)||0:0);
@@ -720,6 +738,10 @@ window.IS_MUSIC_DEMO=true;
   $('shuffle').onclick=()=>issue(OP.SHUFFLE);
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
+  if($('sleepSet')){
+    $('sleepSet').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,Number($('sleepPreset').value));};
+    $('sleepCancel').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,1);};
+  }
   $('seek').oninput=()=>{seekEngaged=true;paint();};
   $('seek').onchange=()=>{if(!seekEngaged)return;seekEngaged=false;issue(OP.SEEK,Number($('seek').value));};
   $('seek').onblur=()=>{seekEngaged=false;};
@@ -734,6 +756,7 @@ window.IS_MUSIC_DEMO=true;
   paint();setInterval(()=>{
     if(fresh()!==wasFresh||pending&&Date.now()>pending.until||state.state==='starting')paint();
     else if(wasFresh&&state.playback==='playing'&&state.state!=='offline')progress(true);
+    paintSleep();
   },750);
 })();
 </script>

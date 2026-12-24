@@ -96,7 +96,7 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
       }}};
   const ctx=vm.createContext({chrome,importScripts(){},Date:class extends Date{static now(){return now;}},setInterval(fn){tick=fn;return 1;},
     clearInterval(){},setTimeout(fn,ms){if(ms===300){now+=ms;queueMicrotask(fn);}},clearTimeout(){}});
-  for(const file of ['protocol','discovery','artwork','recovery','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
+  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await flush();
   const send=token=>receive({event:'command',token,sent:now});
   const wake=()=>{waking=true;send(13*1024+16384);};

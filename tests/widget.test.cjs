@@ -263,3 +263,20 @@ test('legacy feeds cannot remove an unknown current row or reuse a confirmation 
   state.rev++;push();actions()[0].click();
   assert.equal(w.calls.length,0);
 });
+test('sleep timer is capability-gated, displays desktop deadline and sends only revision-bound presets',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  let now=Date.now();w.ctx.Date={now:()=>now};
+  let sample={schema:2,state:'ready',observedAt:now,rev:19,playback:'paused',cap:{play:true},rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:sample}});
+  push();assert.equal(w.nodes.sleepTimer.hidden,true);
+  sample.cap.sleepTimer=true;push();assert.equal(w.nodes.sleepTimer.hidden,false);
+  w.nodes.sleepPreset.value='4';w.nodes.sleepSet.click();
+  const token=pack(19,OP.REFRESH,4);assert.deepEqual(w.calls,[['musicdeckcmd',token]]);
+  assert.equal(w.nodes.sleepSet.disabled,true);
+  sample={...sample,rev:20,ack:{token,status:'ok'},sleepDeadline:now+1800000};push();
+  assert.equal(w.nodes.sleepRemaining.textContent,'30:00');
+  now+=5000;w.listeners.tick();assert.equal(w.nodes.sleepRemaining.textContent,'29:55');
+  w.nodes.sleepCancel.click();assert.equal(w.calls.at(-1)[1],pack(20,OP.REFRESH,1));
+  assert.equal(pack(20,OP.REFRESH,9),null);
+  now+=36000;w.listeners.tick();assert.equal(w.nodes.sleepTimer.hidden,true);
+});

@@ -79,7 +79,7 @@
     // Each acknowledgement rotates the revision. Serialize sends but let users
     // adjust other controls. Never rebase a queue operation onto another snapshot.
     if(pending){
-      if(wake||pending.op===OP.RESUME||[OP.PLAYER,OP.SELECT,OP.REMOVE,OP.MOVE,OP.PAGE,OP.PLAY_NEXT].includes(op))return;
+      if(wake||(op===OP.REFRESH&&arg>0)||pending.op===OP.RESUME||[OP.PLAYER,OP.SELECT,OP.REMOVE,OP.MOVE,OP.PAGE,OP.PLAY_NEXT].includes(op))return;
       if(slider(op)&&pending.op===op&&pending.arg===arg)waiting.delete(op);
       else if(slider(op)||pending.op!==op)waiting.set(op,{arg,track:trackKey(),until:Date.now()+4000});
       paint();return;
@@ -263,6 +263,18 @@
     $('seek').setAttribute('aria-valuetext',at+' of '+clock(duration));
     if($('at').textContent!==at)$('at').textContent=at;
   }
+  function paintSleep(){
+    const panel=$('sleepTimer');
+    if(!panel)return;
+    const can=available()&&state.cap?.sleepTimer===true;
+    panel.hidden=!can;
+    const seconds=can&&Number.isFinite(state.sleepDeadline)?Math.max(0,Math.ceil((state.sleepDeadline-state.observedAt-Math.max(0,Date.now()-receivedAt))/1000)):0;
+    $('sleepRemaining').textContent=seconds>0?clock(seconds):'';
+    $('sleepCancel').hidden=seconds===0;
+    $('sleepSet').disabled=!can||!!pending;
+    $('sleepCancel').disabled=!can||!!pending;
+    $('sleepPreset').disabled=!can||!!pending;
+  }
   let wasFresh=false;
   function paint(){
     wasFresh=fresh();
@@ -316,6 +328,7 @@
     const repeat=valid?state.repeatMode||'':'';
     controlText('repeat',/repeat one|repeat song/i.test(repeat)?'Repeat 1':/repeat all/i.test(repeat)?'Repeat all':'Repeat');
     $('repeat').setAttribute('aria-pressed',String(/repeat (one|song|all)/i.test(repeat)));
+    paintSleep();
     progress(valid);
     $('duration').textContent=clock(valid?state.duration:0);
     if(!volumeEngaged&&pending?.op!==OP.VOLUME&&!waiting.has(OP.VOLUME))$('volume').value=String(valid?Number(state.volume)||0:0);
@@ -367,6 +380,10 @@
   $('shuffle').onclick=()=>issue(OP.SHUFFLE);
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
+  if($('sleepSet')){
+    $('sleepSet').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,Number($('sleepPreset').value));};
+    $('sleepCancel').onclick=()=>{if(state.cap?.sleepTimer===true)issue(OP.REFRESH,1);};
+  }
   $('seek').oninput=()=>{seekEngaged=true;paint();};
   $('seek').onchange=()=>{if(!seekEngaged)return;seekEngaged=false;issue(OP.SEEK,Number($('seek').value));};
   $('seek').onblur=()=>{seekEngaged=false;};
@@ -381,5 +398,6 @@
   paint();setInterval(()=>{
     if(fresh()!==wasFresh||pending&&Date.now()>pending.until||state.state==='starting')paint();
     else if(wasFresh&&state.playback==='playing'&&state.state!=='offline')progress(true);
+    paintSleep();
   },750);
 })();

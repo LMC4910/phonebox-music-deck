@@ -41,3 +41,13 @@ The candidate must allow only the exact Agent release validated for internal set
 - [ ] Any untested platform or Agent version stays explicitly unqualified. macOS/ARM64/native Linux claims require separate physical validation.
 - [ ] Privacy notice and catalog disclosures still match the released code; release notes link exact supported builds.
 - [ ] Store/signing remains a separate distribution track if the community bundle is unsigned. No publication before the owner approves the tested build.
+
+## v1.3 sleep timer (separate candidate)
+
+On Windows + paired Android, with current candidate installed and a disposable playing queue:
+
+- Choose 5 minutes, then verify the visible countdown and Cancel. Set it again and let it expire; confirm the same YouTube Music tab pauses once without opening a new window.
+- Repeat while the local Agent is stopped but Chrome is running. Reconnect the Agent and check that the timer is cleared. The phone cannot change the timer while disconnected.
+- Switch the controlled player, close the tab, turn off Music Deck controls, or change the profile before expiry. Verify no different player pauses. If the PC wakes more than 30 seconds after the deadline, no deferred pause is attempted.
+- Verify a Chrome worker suspension preserves the timer in the same browser session, while closing Chrome clears it. No track or artist is saved for this feature.
+- Verify an older bridge/widget combination never advertises the timer as available.

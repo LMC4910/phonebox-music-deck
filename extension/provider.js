@@ -295,6 +295,20 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     }catch{return false;}
     finally{busy=false;rev=rev===MAX_REV?1:rev+1;}
   }
+  // Sleep is an explicit, non-toggling pause of the same fresh capture.
+  async function sleepPause({rev:expected,deadline}){
+    if(busy||!Number.isSafeInteger(deadline))return false;
+    busy=true;
+    try{
+      const now=Date.now(),s=snapshot();
+      if(now<deadline||now-deadline>30000||s.payload.rev!==expected||
+        s.payload.localActionAt>deadline||!s.video||s.payload.signedOut)return false;
+      if(s.video.paused)return true;
+      s.video.pause();
+      return !!await confirm(()=>s.video.paused);
+    }catch{return false;}
+    finally{busy=false;rev=rev===MAX_REV?1:rev+1;}
+  }
   async function perform(token,resuming=false) {
     if(busy)return null;
     busy=true;
@@ -307,7 +321,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       const target=rows[arg];
       if(s.payload.state==='waiting' && op!==OP.REFRESH)throw Error('Start a track in YouTube Music first.');
       switch(op){
-        case OP.REFRESH: break;
+        case OP.REFRESH: if(arg!==0)throw Error("Invalid refresh command.");break;
         case OP.PAGE:
           if(!selected||arg>s.lastPage)throw Error('The queue page is no longer available.');
           page=arg;break;
@@ -450,5 +464,5 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     }
     return snapshot().payload;
   }
-  return {capture:()=>snapshot().payload,perform,restorePosition,localAction};
+  return {capture:()=>snapshot().payload,perform,restorePosition,sleepPause,localAction};
 };
