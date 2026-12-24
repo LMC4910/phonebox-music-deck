@@ -1,7 +1,24 @@
 // Only YouTube Music tabs returned by the host-permission filtered query participate.
 globalThis.MusicPlayers = (() => {
   let previous=null, pinned=null, choiceKey='', choiceRevision=0;
+  const validId=id=>Number.isSafeInteger(id)&&id>=0;
+  function snapshot(){return {previous,pinned:pinned?{...pinned}:null};}
+  function restore(value){
+    previous=validId(value?.previous)?value.previous:null;
+    const group=value?.pinned?.group,id=value?.pinned?.id;
+    // Session hints are only affinity, never command authorization. A pin
+    // must match the exact active group on the first fresh discovery.
+    pinned=validId(id)&&typeof group==='string'&&group.length<=2048&&
+      /^\d+(,\d+)*$/.test(group)&&group.split(',').includes(String(id))?{id,group}:null;
+    choiceKey='';
+  }
+  function forget(id){
+    if(id===undefined||previous===id)previous=null;
+    if(id===undefined||pinned?.group.split(',').includes(String(id)))pinned=null;
+    choiceKey='';
+  }
   function choose(tabs) {
+    if(previous!==null&&!tabs.some(t=>t.id===previous))previous=null;
     const candidates=tabs.filter(t=>t.sample);
     const playing=candidates.filter(t=>['playing','buffering'].includes(t.sample.playback));
     const playingKey=playing.map(t=>t.id).sort((a,b)=>a-b).join(',');
@@ -31,5 +48,5 @@ globalThis.MusicPlayers = (() => {
     pinned={id:chosen.id,group:player.group};previous=chosen.id;choiceKey='';
     return chosen;
   }
-  return {choose,select,remember:id=>{previous=id;}};
+  return {choose,select,snapshot,restore,forget,remember:id=>{if(validId(id))previous=id;}};
 })();

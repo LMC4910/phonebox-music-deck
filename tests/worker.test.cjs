@@ -1,15 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const drain=()=>new Promise(resolve=>setImmediate(resolve));
-async function fixture(initial=true){
+async function fixture(initial=true,session={},initialTabs=[{id:17}]){
   const calls=[],writes=[],ports=[];
-  let tick,removed,tabs=[{id:17}],enabled=initial===null?undefined:initial,port=8765,reloads=0;
+  let tick,removed,tabs=[...initialTabs],enabled=initial===null?undefined:initial,port=8765,reloads=0;
   let unavailable=false,offset=0,frozenClock=null,onMessage,deckLog=[];
   const timing={};
   const chrome={storage:{
     local:{get:async()=>({enabled,port,deckLog}),set:async config=>{
       if(config.deckLog)deckLog=config.deckLog;
       else {enabled=config.enabled;port=config.port;}
-    }},session:{set:async()=>{}}
+    }},session:{get:async()=>session,set:async values=>Object.assign(session,values)}
   },tabs:{onRemoved:{addListener(fn){removed=fn;}},query:async()=>tabs,sendMessage:async(id,m)=>{
     if(unavailable)throw Error('Page is navigating');
     if(m.type==='apply')calls.push(m.token);
@@ -251,4 +251,35 @@ test('a backwards clock jump does not postpone recovery indefinitely',async()=>{
   const f=await fixture();f.send({ok:false,error:'start PhoneBox on port 8765'});await drain();
   f.advance(-60000);const next=f.tick();await drain();assert.equal(f.writes.length,2);
   f.send({ok:true});await next;
+});
+
+test('worker suspension preserves explicit player selection only for the same session group',async()=>{
+  const session={},tabs=[{id:17},{id:22}];
+  const first=await fixture(true,session,tabs);
+  const selection=first.writes[0].state;assert.equal(selection.state,'multiple-sources');
+  first.send({ok:true,stream:true});await drain();
+  first.send({event:'command',token:selection.rev*16384+12*1024+1,sent:Date.now()});await drain();
+  assert.equal(first.writes.at(-1).op,'publish');first.send({ok:true});await drain();
+  assert.equal(session.playerAffinity.previous,22);assert.equal(session.playerAffinity.pinned.group,'17,22');
+  const restarted=await fixture(true,session,tabs);
+  assert.equal(restarted.writes[0].state.state,'ready');restarted.send({ok:true});await drain();
+  const changed=await fixture(true,session,[{id:17},{id:33}]);
+  assert.equal(changed.writes[0].state.state,'multiple-sources');changed.send({ok:true});await drain();
+  assert.equal(session.playerAffinity.previous,null);assert.equal(session.playerAffinity.pinned,null);
+  session.playerAffinity={previous:17,pinned:{id:17,group:'17,33'}};
+  const disabled=await fixture(false,session,tabs);
+  assert.equal(disabled.ports.length,0);assert.equal(session.playerAffinity.previous,null);assert.equal(session.playerAffinity.pinned,null);
+});
+
+test('session affinity prefers a surviving paused player without overriding a currently playing one',()=>{
+  const source=fs.readFileSync(__dirname+'/../extension/discovery.js','utf8');
+  const instance=()=>{const context=vm.createContext({});vm.runInContext(source,context);return context.MusicPlayers;};
+  const paused=id=>({id,lastAccessed:id,sample:{playback:'paused',track:{title:'PRIVATE'},rows:[{current:true}]}});
+  const first=instance();first.remember(17);
+  const saved=first.snapshot();assert.doesNotMatch(JSON.stringify(saved),/PRIVATE|title/);
+  const recovered=instance();recovered.restore(saved);
+  assert.equal(recovered.choose([paused(17),paused(22)]).id,17);
+  const playing=paused(22);playing.sample.playback='playing';
+  assert.equal(recovered.choose([paused(17),playing]).id,22);
+  recovered.choose([paused(22)]);assert.equal(recovered.snapshot().previous,null);
 });

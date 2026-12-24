@@ -6,6 +6,21 @@ let queued=null, source=null, resume=null, starting=false, lastWake=0, controlle
 let reloadPending=false, rescan=false, tabGeneration=0;
 let desktopVersion='';
 let musicTabs=new Set();
+// Preserve only tab affinity across MV3 worker suspension in the same Chrome
+// session. Never store track titles, history, URLs, player commands or cookies.
+let lastAffinity='',affinityWrites=Promise.resolve();
+function saveAffinity(){
+  const value=MusicPlayers.snapshot(),key=JSON.stringify(value);
+  if(key===lastAffinity)return affinityWrites;
+  lastAffinity=key;
+  affinityWrites=affinityWrites.then(()=>chrome.storage.session.set({playerAffinity:value}))
+    .catch(()=>{if(lastAffinity===key)lastAffinity='';});
+  return affinityWrites;
+}
+async function restoreAffinity(){
+  try{const {playerAffinity}=await chrome.storage.session.get('playerAffinity');MusicPlayers.restore(playerAffinity);lastAffinity=JSON.stringify(MusicPlayers.snapshot());}catch{}
+}
+async function clearAffinity(){MusicPlayers.forget();lastAffinity='';await saveAffinity();}
 let missingSince=null;
 let lastClock=null;
 // Slow failed background exchanges, not live commands or manual setup checks.
@@ -184,6 +199,7 @@ async function openingMusic(){
 chrome.tabs.onRemoved?.addListener(id=>{
   if(!timer||!musicTabs.delete(id))return;
   tabGeneration++;
+  MusicPlayers.forget(id);void saveAffinity();
   forgetSource();
   rescan=true;
   void tick();
@@ -210,7 +226,7 @@ async function discover(tabs){
     return {id:tab.id,lastAccessed:tab.lastAccessed,
       sample:sample?.schema===2&&MusicProtocol.pack(sample.rev,1)!==null?sample:null};
   }));
-  return MusicPlayers.choose(players);
+  const selected=MusicPlayers.choose(players);await saveAffinity();return selected;
 }
 async function publish(sample,port,tabId){
   const op=MusicProtocol.unpack(sample.ack?.token)?.op;
@@ -233,7 +249,7 @@ async function applyTo(tabId,token,resume=false){
   }
   const result=await chrome.tabs.sendMessage(tabId,{type:'apply',token,resume},{frameId:0}).catch(()=>null);
   if(!context?.finished)trace('apply',result?.ack?.token!==token?'no_reply':result.ack.status==='ok'?null:failureCode(result.ack.detail),token,context);
-  if(result?.ack?.status==='ok')MusicPlayers.remember(tabId);
+  if(result?.ack?.status==='ok'){MusicPlayers.remember(tabId);await saveAffinity();}
   return result;
 }
 async function dispatch(token,target,sent=Date.now()){
@@ -250,7 +266,7 @@ async function dispatch(token,target,sent=Date.now()){
   if(cmd.op===MusicProtocol.OP.PLAYER){
     if(!current?.choices||cmd.rev!==current.sample.rev)return trace('discard','stale_player',token);
     const player=MusicPlayers.select(current,cmd.arg);
-    if(player)await publish({...player.sample,ack:{token,status:'ok'}},target.port,player.id);
+    if(player){await saveAffinity();await publish({...player.sample,ack:{token,status:'ok'}},target.port,player.id);}
     return;
   }
   if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId))return trace('discard','ambiguous_player',token);
@@ -370,7 +386,7 @@ async function resumePlayer(event){
         const key=JSON.stringify([last.id,serial,s.track?.title,s.track?.artist]);
         const playing=s.playback==='playing'&&!!s.track?.title&&s.clockSource!=='pending'&&Number.isFinite(s.position);
         if(playing&&baseline?.key===key&&s.position>baseline.position+0.1){
-          MusicPlayers.remember(last.id);return await finish('');
+          MusicPlayers.remember(last.id);await saveAffinity();return await finish('');
         }
         if(playing||s.playback==='buffering')retryAt=0;
         if(!playing)baseline=null;
@@ -510,16 +526,17 @@ async function stop(oldPort){
   // Do not interrupt an already confirmed write mid-flight.
   for(let i=0;tickBusy&&i<85;i++)await new Promise(r=>setTimeout(r,100));
   try{await native({op:'clear',port:checkedPort(oldPort)});}catch{}
-  drop();lastSent=0;lastCore='';resetRetry();MusicArtwork.clear();
+  drop();lastSent=0;lastCore='';resetRetry();MusicArtwork.clear();await clearAffinity();
 }
 async function configure(message) {
-  const old=await chrome.storage.local.get(['enabled','port']);
+  const old=await chrome.storage.local.get(['enabled','port','profile']);
   const profile=message.profile||'';
   if(profile&&!/^(Default|Profile [1-9][0-9]{0,3})$/.test(profile))return {error:'Use Default or Profile 1, Profile 2, etc.'};
   if(!Number.isInteger(message.port)||message.port<1024||message.port>65535)return {error:'Invalid local port.'};
-  if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port)){
+  if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port||(old.profile||'')!==profile)){
     await chrome.storage.local.set({enabled:false});await stop(old.port);
   }
+  if(!message.enabled||(old.profile||'')!==profile)await clearAffinity();
   await chrome.storage.local.set({enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile});
   trace(message.enabled===true?'controls.enabled':'controls.disabled');
   if(message.enabled===true){resetRetry();start();}
@@ -598,8 +615,8 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
 async function initialize(){
   trace('worker.start');
   const {enabled}=await chrome.storage.local.get('enabled');
-  if(enabled===true){start();return;}
-  if(enabled!==undefined)return;
+  if(enabled===true){await restoreAffinity();start();return;}
+  if(enabled!==undefined){await clearAffinity();return;}
   try{
     const setup=await native({op:'setup'});
     if(setup?.installed===true&&setup.ok&&checkedPort(setup.port)===setup.port){
