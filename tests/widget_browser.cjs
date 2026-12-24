@@ -76,6 +76,45 @@ const {compareScreenshots}=require('./visual_compare.cjs');
         assert.equal(result,value+'%');
       }
     }
+    // The discovery view has stable navigation and a compact player.
+    // All expanded playback actions remain reachable in one tap.
+    await page.reload();
+    await page.locator('#catalogToggle').tap();
+    await page.locator('#catalogQuery').fill('a');
+    await page.locator('#catalogSubmit').tap();
+    await page.waitForFunction(()=>document.querySelectorAll('#catalogResults li').length>=4);
+    for(const [width,height] of [[320,658],[390,844],[740,360]]){
+      await page.setViewportSize({width,height});
+      const catalog=await page.evaluate(()=>{
+        const list=document.querySelector('#catalogResults'),row=list.querySelector('li');
+        const buttons=[...row.querySelectorAll('button')];
+        return {view:document.querySelector('#deckRoot').dataset.view,overflow:document.documentElement.scrollWidth>innerWidth,
+          listHeight:list.clientHeight,compact:document.querySelector('#deckRoot').dataset.browseExpanded==='false',
+          actions:buttons.every(b=>b.getBoundingClientRect().width>=44&&b.getBoundingClientRect().height>=44),
+          oneRow:buttons.every(b=>Math.abs(b.getBoundingClientRect().top-buttons[0].getBoundingClientRect().top)<1)};
+      });
+      assert.equal(catalog.view,'catalog');assert.equal(catalog.overflow,false);assert.ok(catalog.listHeight>60);
+      assert.ok(catalog.compact&&catalog.actions&&catalog.oneRow);
+      if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-catalog-'+width+'.png'});
+    }
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.locator('#volume').isVisible(),false);
+    await page.locator('#browseExpand').tap();
+    assert.equal(await page.locator('#volume').isVisible(),true);
+    await page.locator('#trackOptions').tap();
+    assert.equal(await page.locator('#radioTrack').isVisible(),true);
+    assert.equal(await page.locator('#sleepSet').isVisible(),true);
+    if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-playback-options.png'});
+    await page.locator('#optionsClose').tap();
+    await page.locator('#browseExpand').tap();
+    const oldCount=await page.evaluate(()=>window.phonebox.data.push.music_deck_v2.data.queueTotal);
+    await page.locator('#catalogResults li').nth(1).locator('[data-action=add]').tap();
+    await page.waitForFunction(n=>window.phonebox.data.push.music_deck_v2.data.queueTotal===n+1,oldCount);
+    await page.locator('#catalogResults li').nth(1).locator('[data-action=play]').tap();
+    await page.waitForFunction(()=>window.phonebox.data.push.music_deck_v2.data.playback==='playing');
+    await page.locator('#queueToggle').tap();
+    assert.equal(await page.locator('#search').isVisible(),true);
+    assert.equal(await page.locator('#volume').isVisible(),true);
     await page.reload();
     await page.fill('#search','lake');
     await page.getByRole('button',{name:'Play Neon Bloom next'}).tap();
