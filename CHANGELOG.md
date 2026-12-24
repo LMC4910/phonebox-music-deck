@@ -1,14 +1,18 @@
 # Changelog
 
-Only dated/versioned entries describe releases. The Unreleased section contains candidate changes that still require review, exact-head CI and supported-device qualification.
+Dated entries describe published releases. The v2.0.0 candidate entry below is not a published release; the Windows/Android qualification and publishing decision remain pending.
 
 ## [Unreleased]
+
+- No additional changes recorded.
+
+## [2.0.0] (release candidate; unpublished)
 
 ### Maintenance and recovery
 
 - Separate opt-in community preview discovery, guided setup recovery and capped reconnect retries.
 - Session-scoped player selection, safer Resume confirmation, and optional exact-position restoration when YouTube Music itself restores the same paused entry.
-- Native bridge single-owner lease prevents competing Chrome profiles from replacing the active endpoint (candidate).
+- Native bridge single-owner lease prevents competing Chrome profiles from replacing the active endpoint.
 
 ### Discovery and playback
 
@@ -25,7 +29,8 @@ Only dated/versioned entries describe releases. The Unreleased section contains 
 ### Engineering
 
 - Security review and dependency update configurations, visual comparison artifacts, maintained release notes and issue templates.
-- Physical device qualification and Store/signing remain release gates, not claims of completed publication.
+- Go 1.26.12 in build and security workflows addresses the identified standard-library vulnerabilities.
+- The merged roadmap stack passed Windows, Linux, Chromium, Go vulnerability scanning and both CodeQL checks; exact-version CI must run for the draft. Physical device qualification, Store/signing, and public release remain pending.
 
 ## [1.1.0] - 2026-12-23 (unsigned community preview)
 
