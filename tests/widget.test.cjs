@@ -321,7 +321,7 @@ test('catalog query is an explicit bounded transaction, not an encoded acknowled
     const count=w.calls.length;push();assert.equal(w.calls.length,count); // replayed push
   }
   s={...s,rev:34,catalog:[{title:'Actual result',artist:'Artist',add:true,play:true}],searchTransfer:{status:'complete',tag:123}};push();
-  assert.match(w.nodes.catalogMessage.textContent,/results loaded/);
+  assert.match(w.nodes.catalogMessage.textContent,/Results loaded/);
   w.nodes.catalogResults.children[0].children[1].click();
   assert.equal(w.calls.at(-1)[1],pack(34,OP.REFRESH,16));
   s={...s,rev:35,ack:{token:w.calls.at(-1)[1],status:'ok'}};push();
@@ -330,7 +330,7 @@ test('catalog query is an explicit bounded transaction, not an encoded acknowled
   s={...s,rev:36,ack:{token:w.calls.at(-1)[1],status:'ok'},catalog:[{title:'Result',add:false,play:true,addUnavailable:'queue'}]};push();
   const row=w.nodes.catalogResults.children[0];
   assert.equal(row.children[1].disabled,true);
-  assert.match(row.children[0].children[1].textContent,/Queue not verified/);
+  assert.match(row.children[0].children[2].textContent,/Queue not verified/);
   assert.equal(row.children[2].disabled,false);
 });
 test('library buttons and collection opens are capability and revision gated',()=>{
@@ -397,4 +397,21 @@ test('YouTube video uses explicit playback instead of Music Resume, and provider
   w.nodes.play.click();assert.equal(w.calls.at(-1)[1],pack(31,OP.PLAYBACK,1));
   state={...state,rev:32,ack:{token:pack(31,OP.PLAYBACK,1),status:'ok'},playback:'playing'};push();
   w.nodes.switchProvider.click();assert.equal(w.calls.at(-1)[1],pack(32,OP.PLAYER,42));
+});
+
+test('discovery navigation keeps explicit sections and compact playback controls without sending commands',()=>{
+  const w=open('widget/music-deck.html'),{KEY}=w.ctx.MusicProtocol;
+  const push=()=>w.listeners.push({[KEY]:{data:{schema:2,state:'ready',rev:15,observedAt:Date.now(),
+    cap:{play:true,catalogSearch:true,sleepTimer:true,recent:true},recentRev:15,rows:[]}}});
+  push();assert.equal(w.nodes.queueToggle.getAttribute('aria-pressed'),'true');
+  w.nodes.catalogToggle.click();assert.equal(w.nodes.deckRoot.dataset.view,'catalog');
+  assert.equal(w.nodes.catalogToggle.textContent,'Catalog');assert.equal(w.nodes.deckRoot.dataset.browseExpanded,'false');
+  w.nodes.browseExpand.click();assert.equal(w.nodes.deckRoot.dataset.browseExpanded,'true');push();
+  assert.equal(w.nodes.deckRoot.dataset.browseExpanded,'true');
+  w.nodes.recentToggle.click();assert.equal(w.nodes.deckRoot.dataset.view,'recent');
+  assert.equal(w.nodes.deckRoot.dataset.browseExpanded,'false');
+  w.nodes.queueToggle.click();assert.equal(w.nodes.deckRoot.dataset.view,'queue');
+  assert.equal(w.nodes.browseExpand.hidden,true);assert.equal(w.calls.length,0);
+  const dialog=w.nodes.optionsDialog;dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{dialog.open=false;};
+  w.nodes.trackOptions.click();assert.equal(dialog.open,true);w.nodes.optionsClose.click();assert.equal(dialog.open,false);
 });

@@ -21,20 +21,20 @@ main{display:flex;flex-direction:column;margin:auto;max-width:1100px;height:100v
   padding:max(12px,env(safe-area-inset-top)) max(var(--pad),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--pad),env(safe-area-inset-left))}
 header,.brand,#connection,.hero,.clock,.volume,.queue-head,#filter,#pager,.actions{display:flex;align-items:center}
 header,.clock{justify-content:space-between}
-header{min-height:32px;gap:8px;margin-bottom:18px}
+header{min-height:40px;gap:8px;margin-bottom:12px}.brand{flex:0 1 auto;min-width:0}.wordmark{white-space:nowrap}#demoLabel{display:inline;font-size:10px}
 .brand{gap:9px}
 .mark{width:22px;color:var(--accent)}
 .wordmark{font-size:17px;letter-spacing:-.045em;font-weight:700}
 #demoLabel{font-weight:500;font-size:11px;color:var(--muted);letter-spacing:0}
-.state{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--dim)}
+.state{display:flex;gap:7px;align-items:center;flex-shrink:0;font-size:12px;color:var(--dim)}
 #connection{gap:6px}
 #connection:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
 #connection[data-live=true]:before{background:var(--live)}
 #badge:before{content:"·";margin-right:7px;color:var(--muted)}
 .deck{display:grid;flex:1;min-height:0;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
 .now,.queue,.info{min-width:0}
-.hero{gap:18px}
-.art{display:grid;flex:none;place-items:center;position:relative;width:clamp(108px,34vw,164px);aspect-ratio:1;border-radius:5px;overflow:hidden;background:var(--field);color:var(--muted)}
+.hero{gap:14px}
+.art{display:grid;flex:none;place-items:center;position:relative;width:clamp(88px,28vw,132px);aspect-ratio:1;border-radius:5px;overflow:hidden;background:var(--field);color:var(--muted)}
 .art svg{width:45%;height:auto;stroke-width:1.5}
 .art img{position:absolute;width:100%;height:100%;object-fit:cover}
 .eyebrow{color:var(--muted);font-weight:500;font-size:12px}
@@ -42,7 +42,18 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(22px,7vw,32px);letter-spacing:-.04em;line-height:1.12;margin:6px 0;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .meta,.subtitle,.track{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{font-size:16px;color:var(--dim)}
-.track-actions{display:flex;flex-wrap:wrap;gap:5px} #likeTrack,#radioTrack,#lyricsTrack,#switchProvider{color:var(--dim);padding:0 8px;min-height:36px;background:var(--field);margin-top:4px} #likeTrack[aria-pressed=true]{color:var(--accent)}
+.track-actions{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 4px}
+.track-actions:has(>button:not([hidden])){min-height:44px}
+.track-actions button{min-height:44px;min-width:44px;color:var(--dim);padding:0 12px;font-size:13px;background:var(--field)}
+.track-actions button[aria-pressed=true]{color:var(--accent)}
+#trackOptions{gap:8px}#trackOptions svg{width:18px;height:18px}
+#optionsCountdown{color:var(--accent);font-variant-numeric:tabular-nums}
+#radioTrack,#switchProvider{min-height:44px;width:100%;justify-content:flex-start;padding:0 12px;background:var(--field);color:var(--ink);margin:4px 0}
+#optionsDialog{width:min(440px,94vw);max-height:85vh;overflow:auto;color:var(--ink);background:var(--base);border:1px solid var(--line);border-radius:14px;padding:16px}
+#optionsDialog::backdrop{background:#0009}
+#optionsDialog header{margin:0 0 8px;min-height:44px}#optionsClose{min-width:44px;min-height:44px;color:var(--accent)}
+@media(max-width:659px) and (orientation:portrait){#optionsDialog{margin:auto auto 0;width:100%;max-width:100%;border-radius:16px 16px 0 0;padding-bottom:max(16px,env(safe-area-inset-bottom))}}
+
 #album{font-size:13px;color:var(--muted);margin-top:2px}
 .seek{margin-top:10px}
 .clock{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:-6px;pointer-events:none}
@@ -82,33 +93,50 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
 .volume{gap:12px;color:var(--muted)}
 .volume svg{width:18px;height:18px}
 .lyric-line{font-size:18px;font-weight:600;line-height:1.4;text-align:center;padding:10px 4px;color:var(--accent);max-height:104px;overflow:auto}
-.sleep-timer:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--muted)}
-.sleep-timer select,.sleep-timer button{font:inherit;color:inherit;background:var(--field);border:1px solid var(--dim);border-radius:8px;padding:8px;min-height:36px}
-.sleep-timer select{max-width:45%}
+.sleep-timer:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;color:var(--dim)}
+.sleep-timer label{grid-column:1/-1;font-weight:600;color:var(--ink)}
+#sleepRemaining:not(:empty){grid-column:1/-1;color:var(--accent);font-variant-numeric:tabular-nums}
+.sleep-timer select,.sleep-timer button{font:inherit;color:inherit;background:var(--field);border:1px solid var(--dim);border-radius:8px;padding:8px;min-height:44px}
+.sleep-timer select{max-width:100%;width:100%}
 .volume .rail{--fill:var(--dim);--radius:5px;--size:3px}
 #status{min-height:22px;font-size:12px;color:var(--dim);text-align:center;line-height:1.35;overflow-wrap:anywhere}
-#status.error{color:var(--warn)}
+#status.error{color:var(--warn)}#status:empty{min-height:0}
 .queue{min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
-.queue-head{flex-wrap:wrap;gap:0 6px;padding:8px 0 4px}
+.queue-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 6px;padding:8px 0 4px}
+#queueNav{grid-column:1/3;grid-row:1;display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--line)}
+#queueNav button{flex:1;min-height:44px;min-width:0;border-radius:0;padding:0 8px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent}
+#queueNav button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--accent)}
+.queue-head:has(#queueNav:not([hidden])) h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.queue-head h2{grid-column:1/3;grid-row:1}
+.queue-head .caption{grid-column:1/-1;grid-row:2;align-self:center;margin:6px 0}
+.queue-head:has(#pager:not([hidden])) .caption{grid-column:1}
+.queue-head #pager{grid-column:2/4;grid-row:2;justify-content:flex-end}
+.queue-head #refresh{grid-column:3;grid-row:1;margin:0}
+
 h2{font-size:19px;font-weight:700;letter-spacing:-.035em;margin-right:auto}
 #pager{gap:2px}
 .minor{color:var(--dim)}
 .minor svg{width:19px}
 #refresh{margin-right:-10px}
 .caption,.hint{font-size:12px;line-height:1.35;color:var(--muted);margin-bottom:8px;overflow-wrap:anywhere}
-.caption{flex-basis:100%;order:1}
-.queue-head:has(.caption[data-count=yes]) h2{margin-right:4px}
-.caption[data-count=yes]{flex-basis:auto;margin:0 auto 0 0;order:0;font-size:13px}
-#catalogToggle,#recentToggle{color:var(--accent);min-height:36px;padding:0 6px}
-#libraryNav:not([hidden]){display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
-#libraryNav button{white-space:nowrap;min-height:40px;padding:0 10px;background:var(--field);color:var(--dim)}
-#catalogForm:not([hidden]){display:flex;gap:6px;margin:0 0 8px}
-#catalogQuery{flex:1;min-width:0;background:var(--field);border:0;border-radius:6px;padding:8px;font-size:16px}
-#catalogSubmit,#catalogCancel,.catalog-add{min-height:44px;padding:0 10px;color:var(--accent);background:var(--field)}
-#catalogResults li{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-#catalogResults li:has(>button:nth-child(3)){grid-template-columns:repeat(2,minmax(0,1fr))}
-#catalogResults li:has(>button:nth-child(3)) .label{grid-column:1/-1}
-#catalogMessage{font-size:12px;color:var(--muted);margin-bottom:6px}
+.caption[data-count=yes]{font-size:13px}
+#libraryNav:not([hidden]){display:flex;gap:4px;overflow-x:auto;margin:0 0 4px;scrollbar-width:none}
+#libraryNav button{flex:none;white-space:nowrap;min-height:44px;padding:0 10px;background:transparent;color:var(--dim);border-radius:6px;border:1px solid var(--line)}
+#catalogForm:not([hidden]){display:flex;gap:6px;margin:0 0 6px}
+#catalogQuery{flex:1;min-width:0;background:var(--field);border:0;border-radius:6px;padding:0 10px;font-size:16px;min-height:44px}
+#catalogSubmit,#catalogCancel{min-height:44px;padding:0 10px;color:var(--accent);background:var(--field)}
+.catalog-add{min-width:44px;min-height:44px;padding:0 8px;color:var(--dim);background:transparent}
+#catalogResults li,#recentResults li{grid-template-columns:minmax(0,1fr) auto;gap:4px;min-height:60px;border-bottom:1px solid var(--line)}
+#catalogResults li:has(>button:nth-child(3)){grid-template-columns:minmax(0,1fr) auto auto}
+#catalogResults .label,#recentResults .label{display:flex;flex-direction:column;justify-content:center;min-height:52px;padding:6px 4px 6px 0;white-space:normal;overflow:visible}
+.catalog-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
+.catalog-hint{white-space:normal;display:block;color:var(--warn);font-size:12px;line-height:1.25}
+.catalog-add[data-action=add],.catalog-add[data-action=play]{flex-direction:column;gap:0;padding:3px 4px;font-size:11px;line-height:1.15}
+.catalog-add[data-action=add] svg,.catalog-add[data-action=play] svg{width:20px;height:20px}
+.catalog-add[data-action=play]{color:var(--ink)}
+.catalog-add[data-action=add]{color:var(--accent)}
+
+#catalogMessage{font-size:12px;color:var(--muted);margin:4px 0 6px;line-height:1.35}
 #filter{gap:8px;margin:0 0 8px;position:relative}
 #filter svg{position:absolute;left:12px;width:18px;pointer-events:none;color:var(--muted)}
 #search{flex:1;width:100%;background:var(--field);border:0;border-radius:6px;padding:0 10px 0 39px;height:40px;font-size:16px}
@@ -148,7 +176,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
 .actions[data-open=yes] .rowbutton:not(.more,.remove,.play-next){font-size:18px}
 @media(hover:hover){button:enabled:hover:not(#play){background-color:var(--field);color:var(--accent)}}
 @media(max-height:760px),(max-width:355px){
- :root{--pad:14px;--hit:40px}
+ :root{--pad:14px;--hit:44px}
  main{padding-top:8px}header{margin-bottom:10px}.hero{gap:14px}.art{width:90px}
  h1{font-size:21px}.seek{margin-top:2px}.transport{margin:0 auto}#play{width:52px;height:52px}
  .queue-head{padding-top:2px}.state{font-size:11px}.wordmark{font-size:15px}.brand{gap:6px}
@@ -166,11 +194,23 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
  #filter{margin:0 0 4px}#search{height:36px}
 }
 @media(max-width:345px),(max-width:650px) and (orientation:landscape){
- .brand{gap:4px}.state{gap:4px}#badge:before{margin-right:4px}.mark{width:18px}
- .rowbutton{min-width:36px}.now-tag{max-width:84px}.current .label{padding-right:90px}
+ .brand{gap:4px}.state{gap:4px}#connection{font-size:0;gap:0}#badge:before{margin-right:4px}.mark{width:18px}
+ .rowbutton{min-width:40px}.now-tag{max-width:84px}.current .label{padding-right:90px}
 }
 #appearance{min-width:32px;min-height:36px;color:var(--dim)}
 #appearance svg{width:19px;height:19px}
+#browseExpand{flex:none;min-height:44px;min-width:44px;color:var(--dim);margin-left:auto;padding:0 4px;font-size:12px;gap:4px}
+#browseExpand svg{width:14px;height:14px}
+#browseExpandLabel{white-space:nowrap}
+#browseTimer{display:block;font-size:11px;color:var(--accent);text-align:right;font-variant-numeric:tabular-nums}
+#browseExpand[aria-expanded=true] svg{transform:rotate(180deg)}
+main:is([data-view=catalog],[data-view=recent])[data-browse-expanded=false]:not([data-layout=full],[data-layout=artwork],[data-hide~="queue"]) .hero .art{width:64px}
+main:is([data-view=catalog],[data-view=recent])[data-browse-expanded=false]:not([data-layout=full],[data-layout=artwork],[data-hide~="queue"]) .hero h1{font-size:19px}
+main:is([data-view=catalog],[data-view=recent])[data-browse-expanded=false]:not([data-layout=full],[data-layout=artwork],[data-hide~="queue"]) :is(.volume,.track-actions,#shuffle,#repeat){display:none!important}
+main:is([data-view=catalog],[data-view=recent])[data-browse-expanded=false]:not([data-layout=full],[data-layout=artwork],[data-hide~="queue"]) .transport{max-width:230px}
+main:is([data-view=catalog],[data-view=recent])[data-browse-expanded=false]:not([data-layout=full],[data-layout=artwork],[data-hide~="queue"]) #play:not([data-action=resume]){width:48px;height:48px}
+main:is([data-layout=full],[data-layout=artwork]) #browseExpand,main[data-hide~="queue"] #browseExpand{display:none!important}
+
 main[data-layout=compact] .hero .art{width:72px}
 main[data-layout=compact] .hero h1{font-size:21px}
 main[data-layout=compact] .transport{margin:0 auto}
@@ -215,7 +255,7 @@ main[data-swipe=true] #gestureArt{touch-action:pan-y;cursor:ew-resize}
   <section class="now" aria-label="Now playing">
     <div class="hero">
       <div class="art" id="gestureArt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0m11-2a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0"/></svg><img id="art" alt="" hidden></div>
-      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button><button id="lyricsTrack" type="button" aria-pressed="false" hidden>Lyrics</button><button id="switchProvider" type="button" hidden>Switch player</button></div></div>
+      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div></div><button id="browseExpand" type="button" aria-expanded="false" aria-label="Expand playback controls" hidden><span><span id="browseExpandLabel">Controls</span><span id="browseTimer" hidden></span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg></button>
     </div>
     <div class="seek"><span class="rail"><input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek" disabled></span><div class="clock"><span id="at">0:00</span><span id="duration">0:00</span></div></div>
     <div class="transport">
@@ -227,25 +267,27 @@ main[data-swipe=true] #gestureArt{touch-action:pan-y;cursor:ew-resize}
     </div>
     <label class="volume"><span class="sr">Volume</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/></svg><span class="rail"><input id="volume" type="range" min="0" max="100" value="0" disabled></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l5-4v14l-5-4H2Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></label>
     <p id="lyricLine" class="lyric-line" hidden></p>
-    <div id="sleepTimer" class="sleep-timer" hidden><label for="sleepPreset">Sleep timer</label><select id="sleepPreset"><option value="2">5 min</option><option value="3">15 min</option><option value="4" selected>30 min</option><option value="5">45 min</option><option value="6">60 min</option><option value="7">90 min</option><option value="8">120 min</option></select><button type="button" id="sleepSet">Set</button><button type="button" id="sleepCancel" hidden>Cancel</button><span id="sleepRemaining" aria-live="off"></span></div>
+    <div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="lyricsTrack" type="button" aria-pressed="false" hidden>Lyrics</button><button id="trackOptions" type="button" aria-haspopup="dialog" aria-label="More playback options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span>More</span><span id="optionsCountdown" hidden></span></button></div>
     <p id="status" role="status">Open this widget in PhoneBox.</p>
   </section>
   <section class="queue" aria-labelledby="qTitle">
     <div class="queue-head"><h2 id="qTitle">Up next</h2>
-      <div class="caption" id="qCaption">Waiting for the PC.</div><button type="button" id="catalogToggle" aria-pressed="false" hidden>Catalog</button><button type="button" id="recentToggle" aria-pressed="false" hidden>Recent</button>
+      <nav id="queueNav" aria-label="Music views" hidden><button type="button" id="queueToggle" aria-pressed="true">Queue</button><button type="button" id="catalogToggle" aria-pressed="false" hidden>Catalog</button><button type="button" id="recentToggle" aria-pressed="false" hidden>Recent</button></nav>
+      <div class="caption" id="qCaption">Waiting for the PC.</div>
       <div id="pager" hidden><button class="minor" id="earlier" title="Earlier" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span class="sr">Earlier</span></button><button class="minor" id="later" title="Later" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="sr">Later</span></button></div>
       <button class="minor" id="refresh" title="Refresh" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg><span class="sr">Refresh</span></button></div>
     <div id="filter" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><input type="search" id="search" placeholder="Find a song or artist" autocomplete="off" aria-label="Search loaded queue" maxlength="130"><span id="matches" role="status" hidden></span></div>
     <div id="players" aria-label="Playing instances" hidden></div>
     <p class="hint" id="qHint" hidden>Tap a title to play. Drag a handle or use the arrows to move a track.</p>
     <ol id="items" aria-describedby="qHint"></ol>
-    <div id="libraryNav" aria-label="Music library" hidden><button type="button" id="libraryHome">Library</button><button type="button" id="libraryLiked">Liked songs</button><button type="button" id="libraryPlaylists">Playlists</button><button type="button" id="libraryAlbums">Albums</button></div>
     <form id="catalogForm" hidden><input type="search" id="catalogQuery" aria-label="Search YouTube Music catalog" maxlength="96" autocomplete="off" placeholder="Search YouTube Music"><button type="submit" id="catalogSubmit">Search</button><button type="button" id="catalogCancel" hidden>Cancel</button></form>
+    <div id="libraryNav" aria-label="Music library" hidden><button type="button" id="libraryHome">Library</button><button type="button" id="libraryLiked">Liked songs</button><button type="button" id="libraryPlaylists">Playlists</button><button type="button" id="libraryAlbums">Albums</button></div>
     <p id="catalogMessage" role="status" hidden></p><ol id="catalogResults" aria-label="Loaded catalog results" hidden></ol>
     <ol id="recentResults" aria-label="Recent songs in this Chrome session" hidden></ol>
   </section>
 </div>
 </main>
+<dialog id="optionsDialog" aria-labelledby="optionsTitle"><header><strong id="optionsTitle">Playback options</strong><button type="button" id="optionsClose">Close</button></header><button id="radioTrack" type="button" hidden>Start radio</button><button id="switchProvider" type="button" hidden>Switch player</button><div id="sleepTimer" class="sleep-timer" hidden><label for="sleepPreset">Sleep timer</label><select id="sleepPreset"><option value="2">5 min</option><option value="3">15 min</option><option value="4" selected>30 min</option><option value="5">45 min</option><option value="6">60 min</option><option value="7">90 min</option><option value="8">120 min</option></select><button type="button" id="sleepSet">Set</button><button type="button" id="sleepCancel" hidden>Cancel</button><span id="sleepRemaining" aria-live="off"></span></div></dialog>
 <dialog id="appearanceDialog" aria-labelledby="appearanceTitle"><form id="appearanceForm">
 <header><strong id="appearanceTitle">Appearance</strong><button type="button" id="appearanceClose">Close</button></header>
 <label for="layoutSelect">Layout<select id="layoutSelect"><option value="standard">Standard</option><option value="compact">Compact</option><option value="full">Full player</option><option value="landscape">Landscape dashboard</option><option value="artwork">Artwork view</option></select></label>
@@ -263,6 +305,8 @@ main[data-swipe=true] #gestureArt{touch-action:pan-y;cursor:ew-resize}
 <pre id="errorText"></pre>
 <button type="button" id="clearHistory">Clear history on this phone</button>
 </dialog>
+<template id="catalogAddIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h12M3 17h8M18 12v10m-5-5h10"/></svg></template>
+<template id="catalogPlayIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4.8Q7 3 8.7 4l11.1 7q1.5 1 0 2L8.7 20Q7 21 7 19.2Z"/></svg></template>
 <template id="nextIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h7"/><path d="m15 11 7 5-7 5z" fill="currentColor" stroke="none"/></svg></template>
 <template id="currentIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v8m5-14v14m5-11v11m5-6v6"/></svg></template>
 <script>/*__BUNDLE__*/</script>
