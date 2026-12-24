@@ -168,6 +168,25 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     }
     return links;
   }
+  function songLinks(row){
+    return qa(row,'a[href]').map(a=>{
+      try{
+        const u=new URL(a.getAttribute('href'),'https://music.youtube.com/');
+        return u.origin==='https://music.youtube.com'&&u.pathname==='/watch'&&u.searchParams.getAll('v').length===1&&
+          /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v'))?{a,id:u.searchParams.get('v')}:null;
+      }catch{return null;}
+    }).filter(Boolean);
+  }
+  function catalogMenu(row){
+    // YTM's row action button is often transparent until mouse hover.
+    // Require one attached menu control in the visible result row,
+    // not hover-dependent geometry or opacity. Explicit hidden/inert/disabled controls still refuse.
+    const candidates=qa(row,'ytmusic-menu-renderer button, ytmusic-menu-renderer tp-yt-paper-icon-button, ytmusic-menu-renderer yt-icon-button')
+      .filter(b=>enabled(b)&&b.isConnected&&
+        !b.closest?.('[hidden],[inert],[aria-hidden="true"],[disabled],[aria-disabled="true"]'));
+    const leaves=candidates.filter(b=>!candidates.some(c=>c!==b&&b.contains?.(c)));
+    return leaves.length===1?leaves[0]:null;
+  }
   function resultRows(){
     const path=doc.location?.pathname||'';
     if(path!=='/search'&&!/^\/library(?:\/(?:playlists|albums|songs))?$/.test(path)&&path!=='/playlist'&&!/^\/browse\/MPREb[A-Za-z0-9_-]+$/.test(path))return [];
@@ -181,21 +200,15 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       if(nodes.length)catalogFence=null;
     }
     for(const row of nodes){
-      const links=qa(row,'a[href]').map(a=>{
-        try{
-          const u=new URL(a.getAttribute('href'),'https://music.youtube.com/');
-          return u.origin==='https://music.youtube.com'&&u.pathname==='/watch'&&/^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v'))?
-            {a,id:u.searchParams.get('v')}:null;
-        }catch{return null;}
-      }).filter(Boolean);
+      const links=songLinks(row);
       const ids=[...new Set(links.map(l=>l.id))];
       if(ids.length!==1||seen.has(ids[0]))continue;
       const title=clean(links.find(l=>clean(l.a.textContent))?.a.textContent||text(row,'.title'));
       if(!title)continue;
-      const menu=qa(row,'ytmusic-menu-renderer button').filter(visible);
+      const play=links.find(l=>visible(l.a)&&clean(l.a.textContent))?.a;
       seen.add(ids[0]);
       results.push({row,id:ids[0],title,artist:text(row,'.secondary-flex-columns, .subtitle'),
-        menu:menu.length===1?menu[0]:null});
+        menu:catalogMenu(row),play});
       if(results.length>=12)break;
     }
     // Collections are local navigational links; their IDs stay in this
@@ -308,12 +321,12 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     const queueMode=currentIndex>=0?'up-next':'loaded';
     const state=!title?'waiting':!rows.length?'queue-unavailable':'ready';
     const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,like?.status,
-      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),catalog.map(r=>[r.id,r.kind,r.title,r.artist,!!r.menu,!!r.link]),lyrics.open,cap]);
+      all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),catalog.map(r=>[r.id,r.kind,r.title,r.artist,!!r.menu,!!r.link,!!r.play,getId(r.row)]),lyrics.open,cap]);
     if(sig!==signature){rev=rev===MAX_REV ? 1 : rev+1;signature=sig;queueRev=rev;}
     // Exact queue entry is an internal checkpoint identity, never a panel field.
     const recoveryIdentity=model?.order==='player'&&!model.ad&&model.video&&model.entry&&selected?.videoId===model.video&&
       selected.entryId===model.entry&&all.filter(r=>r.entryId===model.entry).length===1?{video:model.video,entry:model.entry}:null;
-    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,currentVideo:identified?model.video:null,liked:like?.status==='LIKE',lyricsOpen:lyrics.open,lyricLine:lyrics.line,catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!selected,open:!!r.link})),
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,currentVideo:identified?model.video:null,liked:like?.status==='LIKE',lyricsOpen:lyrics.open,lyricLine:lyrics.line,catalog:catalog.map(r=>({title:r.title,artist:r.artist,kind:r.kind||'song',add:!!r.menu&&projected&&!!model?.video&&!model?.ad,addUnavailable:r.menu?(projected&&model?.video&&!model?.ad?'':'queue'):'menu',open:!!r.link,play:!!r.play&&!model?.ad})),
       hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
       queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
       queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
@@ -498,7 +511,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
       const {op,arg}=cmd;
       const {video,buttons,rows,selected}=s;
       const target=rows[arg];
-      if(s.payload.state==='waiting' && op!==OP.REFRESH)throw Error('Start a track in YouTube Music first.');
+      if(s.payload.state==='waiting' && op!==OP.REFRESH && !(op===OP.SELECT&&arg>=30&&arg<42))throw Error('Start a track in YouTube Music first.');
       switch(op){
         case OP.REFRESH: {
           if(arg===0)break;
@@ -514,26 +527,34 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
           if(arg>=16&&arg<=27){
             const index=arg-16,target=s.catalog[index],view=s.payload.catalog[index];
             if(!view?.add||!target?.menu||visibleActions().length)throw Error('Catalog add is unavailable. Close any open menu.');
-            const before=s.all.filter(r=>r.videoId===target.id).length;
+            const before=s.all.filter(r=>!r.autoplay&&r.videoId===target.id).length;
+            const oldLocation=locationKey(),queueKey=t=>JSON.stringify(t.all.filter(r=>!r.autoplay).map(r=>[r.videoId,r.entryId]));
+            const oldQueue=queueKey(s);
             click(target.menu);
             const addAction=()=>{
               const candidates=visibleActions().filter(e=>{
-                const labels=[e.textContent,aria(e)].map(menuLabel).filter(Boolean);
+                const labels=[e.textContent,aria(e),e.querySelector?.('[role="menuitem"]')?.getAttribute('aria-label')].map(menuLabel).filter(Boolean);
                 return labels.length>0&&labels.every(label=>label==='add to queue');
               });
-              return candidates.length===1&&enabled(candidates[0])&&!candidates[0].querySelector?.('[disabled],[aria-disabled="true"]')?candidates[0]:null;
+              if(new Set(visibleActions().map(e=>e.closest?.('ytmusic-menu-popup-renderer'))).size>1)return null;
+              return candidates.length===1&&enabled(candidates[0])&&!candidates[0].closest?.('[disabled],[aria-disabled="true"]')&&!candidates[0].querySelector?.('[disabled],[aria-disabled="true"]')?candidates[0]:null;
             };
             let choice=null;
             await confirm(()=>{choice=addAction();return !!choice;});
             const current=snapshot(),fresh=addAction();
-            if(!choice||choice!==fresh||current.payload.rev!==cmd.rev||current.catalog[index]?.id!==target.id||
-               current.catalog[index]?.row!==target.row||current.payload.localActionAt!==s.payload.localActionAt)
+            // Opening the popup may hide the result container or change
+            // hover controls; validate the original row/route and queue instead.
+            const ids=[...new Set(songLinks(target.row).map(l=>l.id))];
+            if(!choice||choice!==fresh||locationKey()!==oldLocation||!target.row.isConnected||
+               ids.length!==1||ids[0]!==target.id||current.activeVideo!==s.activeVideo||
+               current.activeEntry!==s.activeEntry||current.payload.queueOrder!=='player'||queueKey(current)!==oldQueue||
+               current.payload.localActionAt!==s.payload.localActionAt)
               throw Error('Catalog result changed or queue action is unavailable.');
             click(fresh);
             if(!await confirm(()=>{
               const t=snapshot();
-              return t.activeVideo===s.activeVideo&&t.payload.localActionAt===s.payload.localActionAt&&
-                t.all.filter(r=>r.videoId===target.id).length===before+1;
+              return t.activeVideo===s.activeVideo&&t.activeEntry===s.activeEntry&&t.payload.queueOrder==='player'&&
+                t.payload.localActionAt===s.payload.localActionAt&&t.all.filter(r=>!r.autoplay&&r.videoId===target.id).length===before+1;
             }))throw Error('YouTube Music did not confirm the added song.');
             break;
           }
@@ -655,6 +676,25 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
           break;
         }
         case OP.SELECT: {
+          if(arg>=30&&arg<42){
+            const index=arg-30,result=s.catalog[index];
+            if(!s.payload.catalog[index]?.play||!result?.play||visibleActions().length)
+              throw Error('Catalog playback is unavailable. Close any open menu.');
+            const current=snapshot(),fresh=current.catalog[index];
+            // Only the exact same visible watch link on the current result
+            // row may start playback. No URL or video ID comes from the panel.
+            if(current.payload.rev!==cmd.rev||fresh?.row!==result.row||fresh?.id!==result.id||
+               fresh?.play!==result.play||!visible(fresh.play)||current.payload.localActionAt!==s.payload.localActionAt)
+              throw Error('Catalog result changed. Search again.');
+            if(s.activeVideo===result.id&&s.payload.playback==='playing')break;
+            click(fresh.play);
+            if(!await confirm(()=>{
+              const t=snapshot();
+              return t.activeVideo===result.id&&t.payload.queueSource!=='ad'&&t.payload.playback==='playing'&&
+                t.payload.localActionAt===s.payload.localActionAt;
+            }))throw Error('Catalog playback was not confirmed. Check YouTube Music on your PC.');
+            break;
+          }
           if(!selected||!target?.play||target===selected)throw Error('Track cannot be selected.');
           const check=snapshot(),live=check.rows[arg];
           if(check.payload.rev!==cmd.rev||live?.id!==target.id||live.el!==target.el||!live.play)
