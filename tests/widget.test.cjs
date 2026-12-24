@@ -16,7 +16,7 @@ function open(file){
   }
   const document={activeElement:null,getElementById:id=>nodes[id]??=new El(id),createElement:tag=>new El(tag)};
   const calls=[],window={phonebox:{data:{push:{}},on(type,fn){listeners[type]=fn;},run(...args){calls.push(args);}}};
-  const ctx=vm.createContext({document,window,setInterval(fn){listeners.tick=fn;},setTimeout(fn){timers.push(fn);return timers.length;}});
+  const ctx=vm.createContext({document,window,TextEncoder,TextDecoder,crypto:require('node:crypto').webcrypto,setInterval(fn){listeners.tick=fn;},setTimeout(fn){timers.push(fn);return timers.length;}});
   let source=fs.readFileSync(__dirname+'/../'+file,'utf8');
   vm.runInContext(source.match(/<script>([\s\S]*)<\/script>/)[1],ctx);
   return {nodes,ctx,window,listeners,timers,calls};
@@ -302,4 +302,26 @@ test('starting radio requires confirmation tied to the displayed revision',()=>{
   w.nodes.radioTrack.click();w.nodes.radioCancel.click();w.nodes.radioConfirm.click();assert.equal(w.calls.length,0);
   w.nodes.radioTrack.click();w.nodes.radioConfirm.click();
   assert.deepEqual(w.calls,[['musicdeckcmd',pack(12,OP.REFRESH,11)]]);
+});
+test('catalog query is an explicit bounded transaction, not an encoded acknowledgment or stale queued command',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol,wire=w.ctx.MusicSearchWire;
+  let now=Date.now(),s={schema:2,state:'ready',rev:33,observedAt:now,cap:{catalogSearch:true},catalog:[],rows:[]};
+  w.ctx.Date={now:()=>now};
+  const push=()=>w.listeners.push({[KEY]:{data:s}});
+  push();w.nodes.catalogToggle.click();
+  w.nodes.catalogQuery.value='hello';w.nodes.catalogForm.onsubmit({preventDefault(){}});
+  const begin=wire.classify(w.calls.at(-1)[1]);assert.equal(begin.type,'begin');assert.equal(begin.rev,33);
+  assert.equal(w.nodes.catalogQuery.value,'');
+  s={...s,searchTransfer:{status:'ready',tag:123,client:begin.client}};push();
+  const frames=wire.frames('hello',123);
+  assert.equal(w.calls.at(-1)[1],frames[0]);
+  for(let i=0;i<frames.length-1;i++){
+    s={...s,searchTransfer:{status:'received',tag:123,seq:i}};push();
+    assert.equal(w.calls.at(-1)[1],frames[i+1]);
+    const count=w.calls.length;push();assert.equal(w.calls.length,count); // replayed push
+  }
+  s={...s,rev:34,catalog:[{title:'Actual result',artist:'Artist',add:true}],searchTransfer:{status:'complete',tag:123}};push();
+  assert.match(w.nodes.catalogMessage.textContent,/results loaded/);
+  w.nodes.catalogResults.children[0].children[1].click();
+  assert.equal(w.calls.at(-1)[1],pack(34,OP.REFRESH,16));
 });

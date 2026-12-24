@@ -1,11 +1,11 @@
-importScripts('protocol.js','discovery.js','artwork.js','recovery.js','sleep-timer.js');
+importScripts('protocol.js','discovery.js','artwork.js','recovery.js','sleep-timer.js','search-wire.js');
 const HOST='com.phoneboxcommunity.musicdeck';
 const MUSIC='https://music.youtube.com/';
 let link=null, request=null,tickBusy=false,timer=null,lastSent=0,lastCore='',lastStatus='';
 let queued=null, source=null, resume=null, starting=false, lastWake=0, controllerAck=null;
 let reloadPending=false, rescan=false, tabGeneration=0;
 let desktopVersion='';
-let musicTabs=new Set();
+let musicTabs=new Set(),searchSession=null,searchAck=null;
 // Preserve only tab affinity across MV3 worker suspension in the same Chrome
 // session. Never store track titles, history, URLs, player commands or cookies.
 let lastAffinity='',affinityWrites=Promise.resolve();
@@ -140,6 +140,7 @@ let launchUntil=0;
 // across extension reloads, without player data or raw exception messages.
 let logWrites=Promise.resolve(),lastFailure='',lastFailureAt=0,activeTrace=null,mediaSequence=0;
 function trace(event,reason,token,context=activeTrace){
+  if(MusicSearchWire.isTransfer(MusicProtocol.unpack(context?.token??token)))return;
   if(!chrome.storage.local.set)return;
   const now=Date.now();
   if(reason&&!token&&!context){
@@ -177,6 +178,7 @@ function discard(event,reason){
 // tick serializes command execution. Capture the original request even when
 // Resume creates new internal play commands against a different revision.
 async function execute(event,run){
+  if(MusicSearchWire.isTransfer(MusicProtocol.unpack(event.token)))return run();
   const context=commandTrace(event);
   activeTrace=context;
   trace('request',null,event.token);
@@ -222,7 +224,7 @@ function reloadWhenIdle(){
   reloadPending=false;
   chrome.runtime.reload();
 }
-function forgetSource(){discard(queued,'source_lost');discard(resume,'source_lost');queued=null;source=null;resume=null;lastSent=0;controllerAck=null;missingSince=null;}
+function forgetSource(){searchSession=null;searchAck=null;discard(queued,'source_lost');discard(resume,'source_lost');queued=null;source=null;resume=null;lastSent=0;controllerAck=null;missingSince=null;}
 function drop() {
   forgetSource();
   if (link){const old=link;link=null;old.disconnect();}
@@ -349,9 +351,52 @@ async function applyTo(tabId,token,resume=false){
   if(result?.ack?.status==='ok'){MusicPlayers.remember(tabId);await saveAffinity();}
   return result;
 }
+async function dispatchSearch(token,target,sent){
+  const frame=MusicSearchWire.classify(token);
+  if(!frame||!target||!Number.isInteger(target.tabId))return;
+  const age=Date.now()-sent;
+  const live=await tabsNow(),current=await discover(live);
+  const config=await chrome.storage.local.get(['enabled','port','profile']);
+  if(config.enabled!==true||age< -50||age>=7000||!link||source!==target||
+     tabKey(live)!==target.key||current?.id!==target.tabId||checkedPort(config.port)!==target.port)return;
+  const sample=current.sample;
+  const acknowledge=async(status,tag,seq,updated=sample,client)=>{
+    searchAck={value:{status,tag,...(Number.isInteger(seq)?{seq}:{}),...(Number.isInteger(client)?{client}:{})},until:Date.now()+30000};
+    await publish({...updated,ack:null,searchTransfer:searchAck.value},target.port,target.tabId);
+  };
+  if(frame.type==='begin'){
+    if(frame.rev!==sample.rev||sample.cap?.catalogSearch!==true)return;
+    // A begin from another panel cannot take over a still-live transaction.
+    if(searchSession&&Date.now()<searchSession.expires)return;
+    const tag=1+crypto.getRandomValues(new Uint32Array(1))[0]%MusicSearchWire.MAX_TAG;
+    searchSession={...MusicSearchWire.session(tag,Date.now(),target),rev:sample.rev,desktopActionAt:sample.localActionAt??0,
+      profile:config.profile||''};
+    await acknowledge('ready',tag,undefined,sample,frame.client);return;
+  }
+  const r=searchSession;
+  if(!r||frame.tag!==r.tag)return;
+  if(sample.rev!==r.rev||(sample.localActionAt??0)!==r.desktopActionAt||(config.profile||'')!==r.profile){
+    searchSession=null;await acknowledge('cancelled',r.tag);return;
+  }
+  const result=MusicSearchWire.accept(r,frame,Date.now(),target);
+  if(result.status==='received'){await acknowledge('received',r.tag,result.seq);return;}
+  searchSession=null;
+  if(result.status!=='complete'){await acknowledge('cancelled',r.tag);return;}
+  const epoch=tabGeneration;
+  const options=await chrome.storage.local.get(['enabled','port','profile']);
+  if(source!==target||epoch!==tabGeneration||options.enabled!==true||checkedPort(options.port)!==target.port||(options.profile||'')!==r.profile||Date.now()>=r.expires)return;
+  // The plaintext exists only in this invocation and the selected content
+  // script. Do not include it in a native message, diagnostics or storage.
+  const updated=await Promise.race([chrome.tabs.sendMessage(target.tabId,{type:'searchCatalog',query:result.query,
+    rev:r.rev,desktopActionAt:r.desktopActionAt},{frameId:0}).catch(()=>null),sleep(5000)]);
+  if(source!==target||epoch!==tabGeneration)return;
+  await acknowledge(updated?.schema===2?'complete':'error',r.tag,undefined,updated?.schema===2?updated:sample);
+}
 async function dispatch(token,target,sent=Date.now()){
   const cmd=MusicProtocol.unpack(token);
   if(!cmd||!target)return;
+  if(MusicSearchWire.isTransfer(cmd))return dispatchSearch(token,target,sent);
+  searchSession=null;searchAck=null;
   controllerAck=null;
   const live=await tabsNow();
   if(tabKey(live)!==target.key)return trace('discard','players_changed',token);
@@ -587,6 +632,9 @@ async function tick(){
   rescan=false;
   try {
     await loadSleep();
+    if(searchSession&&Date.now()>=searchSession.expires)searchSession=null;
+    if(searchAck&&Date.now()>=searchAck.until)searchAck=null;
+    if(resume){searchSession=null;searchAck=null;}
     if(sleepRecord&&(resume||queued)&&Date.now()>=sleepRecord.deadline)
       await setSleep(null);
     if(resume){
@@ -622,17 +670,19 @@ async function tick(){
     const valid=!!tab,wake=config.launch!==false;
     const sample=tab?.sample||{schema:2,rev:0,state:'offline',observedAt:Date.now(),rows:[]};
     sample.canWake=wake;
+    if(searchAck&&source?.tabId===tab?.id)sample.searchTransfer=searchAck.value;
     if(controllerAck?.until>Date.now())sample.ack=controllerAck.ack;
     if(sample.signedOut&&!sample.track?.title)sample.notice='Sign in to YouTube Music on your computer.';
     MusicArtwork.fillMissing(tab?.id,sample);
     const rendered=MusicArtwork.project(timerState(sample,tab?.id));
-    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline]);
+    const core=JSON.stringify([key,tab?.id,wake,sample.rev,sample.state,sample.trackSerial,sample.clockSource,sample.playbackRate,sample.playback,sample.playback==='paused'?sample.position:null,sample.duration,sample.volume,sample.shuffleOn,sample.repeatMode,sample.ack,sample.art,sample.partial,MusicArtwork.version,rendered.sleepDeadline,sample.searchTransfer,sample.catalog]);
     const moving=sample.playback==='playing'||sample.playback==='buffering';
     // Send seeks and restarts promptly even if the same song repeats.
     const jumped=moving&&lastClock&&Math.abs(sample.position-lastClock.position-
       (sample.observedAt-lastClock.at)/1000*lastClock.rate)>1.5;
     const shouldPost=Date.now()-lastSent>=(moving?2000:12000) || core!==lastCore || !!jumped;
     if(!valid || source?.tabId!==tab?.id || source?.port!==port || source?.key!==key){
+      searchSession=null;searchAck=null;delete rendered.searchTransfer;
       source=valid?{tabId:tab.id,port,key}:null;
       discard(queued,'source_changed');queued=null;
     }
@@ -683,7 +733,7 @@ async function configure(message) {
   const profile=message.profile||'';
   if(profile&&!/^(Default|Profile [1-9][0-9]{0,3})$/.test(profile))return {error:'Use Default or Profile 1, Profile 2, etc.'};
   if(!Number.isInteger(message.port)||message.port<1024||message.port>65535)return {error:'Invalid local port.'};
-  checkpointGeneration++;
+  checkpointGeneration++;searchSession=null;searchAck=null;
   await checkpointWrites;
   if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port||(old.profile||'')!==profile)){
     await chrome.storage.local.set({enabled:false});await stop(old.port);

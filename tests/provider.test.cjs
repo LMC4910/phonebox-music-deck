@@ -540,3 +540,40 @@ test('radio starts only an explicit same-video destination and confirms a change
   assert.equal((await doit(OP.REFRESH,11)).ack.status,'ok');assert.equal(clicks,2);
   assert.equal(fx.rows.length,3);
 });
+test('catalog search waits for real new result nodes and adds only by video identity',async()=>{
+  const {p,doc,fx,queue,doit}=duplicates();
+  const items=fx.rows.map(row=>({...row.data,title:{simpleText:row.name}}));
+  queue.queue={store:{store:{getState:()=>({queue:{items}})}}};
+  let openMenu=false,target='catalog0001',submitted=0;
+  const visible={isConnected:true,getClientRects:()=>[1],getAttribute:()=>null};
+  const input={...visible,type:'text',value:'',dispatchEvent(){return true;}};
+  const submit={...visible,click(){submitted++;doc.location.pathname='/search';doc.location.search='?q='+encodeURIComponent(input.value);}};
+  const searchbox={querySelectorAll:s=>s==='input'?[input]:s==='button[aria-label="Search"]'?[submit]:[]};
+  function result(id,title){
+    const a={...visible,textContent:title,getAttribute:k=>k==='href'?'/watch?v='+id:null};
+    const menu={...visible,click(){openMenu=true;target=id;}};
+    return {...visible,querySelectorAll:s=>s==='a[href]'?[a]:s==='ytmusic-menu-renderer button'?[menu]:[],querySelector:s=>s.includes('subtitle')?{textContent:'Artist'}:null};
+  }
+  const old=result('catalog0000','Old result'),fresh=result('catalog0001','Actual result');
+  let results=[old];
+  const searchpage={querySelectorAll:()=>results};
+  const prior=doc.querySelector;
+  doc.querySelector=s=>s==='ytmusic-search-box'?searchbox:s==='ytmusic-search-page'?searchpage:prior(s);
+  doc.querySelectorAll=s=>openMenu&&s.includes('menu-service-item-renderer')?[action]:[];
+  const action={...visible,textContent:'Add to queue',click(){items.push({videoId:target,title:{simpleText:'Added'}});openMenu=false;}};
+  // Native setter and keyboard constructors in the local fixture.
+  doc.defaultView.Event=class {constructor(type){this.type=type;}};
+  doc.defaultView.KeyboardEvent=doc.defaultView.Event;
+  doc.location.pathname='/search';doc.location.search='?q=before';
+  const beginning=p.capture();
+  assert.equal(beginning.cap.catalogSearch,true);assert.equal(beginning.catalog[0].title,'Old result');
+  const done=await p.searchCatalog('new query',beginning.rev,0);
+  assert.equal(submitted,1);assert.deepEqual(done.catalog,[]); // old DOM is still mounted
+  results=[fresh];
+  const live=p.capture();assert.equal(live.catalog[0].title,'Actual result');assert.equal(live.catalog[0].add,true);
+  assert.doesNotMatch(JSON.stringify(live.catalog),/catalog0001/);
+  assert.equal((await p.perform(P.pack(beginning.rev,OP.REFRESH,16))).ack.status,'error');
+  assert.equal(items.length,4);
+  const added=await doit(OP.REFRESH,16);assert.equal(added.ack.status,'ok');assert.equal(items.length,5);
+  assert.equal(items.at(-1).videoId,'catalog0001');
+});

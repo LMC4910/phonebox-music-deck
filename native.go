@@ -27,7 +27,24 @@ func validToken(n int64) bool {
 	case 1:
 		return arg <= 1
 	case 11:
-		return arg <= 11
+		if arg <= 11 {
+			return true
+		}
+		if arg == 13 {
+			tag, length := rev/128, rev%128
+			return tag >= 1 && tag <= 3839 && length >= 1 && length <= 96
+		}
+		if arg == 14 {
+			return rev >= 1 && rev <= 3839
+		}
+		if arg >= 16 && arg <= 27 || arg >= 32 && arg <= 63 {
+			return true
+		}
+		if arg < 64 || rev > 16777216 {
+			return false
+		}
+		tag := (arg-64)/64*256 + (rev-1)/65536
+		return tag >= 1 && tag <= 3839 && (arg-64)%64 < 48
 	case 2, 3, 5, 6, 13:
 		return arg == 0
 	case 12:
@@ -44,6 +61,13 @@ func validToken(n int64) bool {
 		return arg/32 < 30 && arg%32 < 30 && arg/32 != arg%32
 	}
 	return false
+}
+
+// A query frame carries encoded text in the revision/argument; never
+// preserve the raw numeric token, including in result acknowledgements.
+func searchToken(n int64) bool {
+	arg := n % 1024
+	return n%16384/1024 == 11 && (arg >= 32 || arg == 13 || arg == 14)
 }
 
 var cover = regexp.MustCompile("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$")
@@ -86,7 +110,7 @@ func sanitize(s object) ([]byte, error) {
 	for _, k := range []string{"title", "artist", "album"} {
 		track[k] = clean(obj(s["track"])[k], 130)
 	}
-	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio"} {
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch"} {
 		cap[k] = obj(s["cap"])[k] == true
 	}
 	out["track"] = track
@@ -180,6 +204,40 @@ func sanitize(s object) ([]byte, error) {
 		}
 		out["players"] = names
 	}
+	if transfer := obj(s["searchTransfer"]); transfer != nil {
+		tag, _ := transfer["tag"].(float64)
+		seq, _ := transfer["seq"].(float64)
+		status := str(transfer["status"])
+		if tag >= 1 && tag <= 3839 && tag == float64(int(tag)) {
+			switch status {
+			case "ready", "received", "complete", "cancelled", "error":
+				ack := object{"tag": tag, "status": status}
+				if client, ok := transfer["client"].(float64); ok && status == "ready" && client >= 0 && client < 32 && client == float64(int(client)) {
+					ack["client"] = client
+				}
+				if status == "received" && seq >= 0 && seq < 48 && seq == float64(int(seq)) {
+					ack["seq"] = seq
+				}
+				out["searchTransfer"] = ack
+			}
+		}
+	}
+	if items, ok := s["catalog"].([]any); ok {
+		results := []object{}
+		for _, item := range items {
+			row := obj(item)
+			title := clean(row["title"], 130)
+			if title == "" {
+				results = []object{}
+				break
+			}
+			results = append(results, object{"title": title, "artist": clean(row["artist"], 130), "add": row["add"] == true})
+			if len(results) >= 12 {
+				break
+			}
+		}
+		out["catalog"] = results
+	}
 	out["notice"] = clean(s["notice"], 150)
 	out["canWake"] = s["canWake"] == true
 	art := str(s["art"])
@@ -188,7 +246,7 @@ func sanitize(s object) ([]byte, error) {
 	}
 	ack := obj(s["ack"])
 	token, _ := ack["token"].(float64)
-	if float64(int64(token)) == token && validToken(int64(token)) {
+	if float64(int64(token)) == token && validToken(int64(token)) && !searchToken(int64(token)) {
 		status := "error"
 		if ack["status"] == "ok" {
 			status = "ok"

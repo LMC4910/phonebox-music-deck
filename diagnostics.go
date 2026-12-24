@@ -194,6 +194,10 @@ func reasonFor(message string) string {
 func commandEntry(event string, token int64) logEntry {
 	entry := logEntry{Event: event}
 	if validToken(token) {
+		if searchToken(token) {
+			entry.Command = "catalog_search"
+			return entry
+		}
 		names := [...]string{"", "playback", "previous", "next", "seek", "shuffle", "repeat", "volume", "select", "remove", "move", "refresh", "player", "resume", "page", "play_next"}
 		entry.Command = names[token%16384/1024]
 		if entry.Command == "playback" {

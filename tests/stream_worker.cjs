@@ -83,7 +83,7 @@ async function main(){
     fs.writeFileSync(path.join(home,'installation.json'),JSON.stringify({Origin:'chrome-extension://'+id+'/',Port:server.address().port}));
   }
   const ctx=vm.createContext({chrome,importScripts(){},setTimeout,clearTimeout,setInterval(fn){tick=fn;return 1;},clearInterval(){}});
-  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','worker'])vm.runInContext(fs.readFileSync(path.join(root,'extension',file+'.js'),'utf8'),ctx);
+  for(const file of ['protocol','discovery','artwork','recovery','sleep-timer','search-wire','worker'])vm.runInContext(fs.readFileSync(path.join(root,'extension',file+'.js'),'utf8'),ctx);
   await wait(()=>status?.includes('Live commands'));
   if(process.argv.includes('--resources')){
     const before=hostUsage(),start=performance.now();

@@ -98,6 +98,12 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.035em;margin-right:auto}
 .caption{flex-basis:100%;order:1}
 .queue-head:has(.caption[data-count=yes]) h2{margin-right:4px}
 .caption[data-count=yes]{flex-basis:auto;margin:0 auto 0 0;order:0;font-size:13px}
+#catalogToggle{color:var(--accent);min-height:36px;padding:0 6px}
+#catalogForm:not([hidden]){display:flex;gap:6px;margin:0 0 8px}
+#catalogQuery{flex:1;min-width:0;background:var(--field);border:0;border-radius:6px;padding:8px;font-size:16px}
+#catalogSubmit,#catalogCancel,.catalog-add{min-height:44px;padding:0 10px;color:var(--accent);background:var(--field)}
+#catalogResults li{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#catalogMessage{font-size:12px;color:var(--muted);margin-bottom:6px}
 #filter{gap:8px;margin:0 0 8px;position:relative}
 #filter svg{position:absolute;left:12px;width:18px;pointer-events:none;color:var(--muted)}
 #search{flex:1;width:100%;background:var(--field);border:0;border-radius:6px;padding:0 10px 0 39px;height:40px;font-size:16px}
@@ -190,13 +196,15 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
   <section class="queue" aria-labelledby="qTitle">
     <div class="queue-head"><h2 id="qTitle">Up next</h2>
-      <div class="caption" id="qCaption">Waiting for the PC.</div>
+      <div class="caption" id="qCaption">Waiting for the PC.</div><button type="button" id="catalogToggle" aria-pressed="false" hidden>Catalog</button>
       <div id="pager" hidden><button class="minor" id="earlier" title="Earlier" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span class="sr">Earlier</span></button><button class="minor" id="later" title="Later" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="sr">Later</span></button></div>
       <button class="minor" id="refresh" title="Refresh" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg><span class="sr">Refresh</span></button></div>
     <div id="filter" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><input type="search" id="search" placeholder="Find a song or artist" autocomplete="off" aria-label="Search loaded queue" maxlength="130"><span id="matches" role="status" hidden></span></div>
     <div id="players" aria-label="Playing instances" hidden></div>
     <p class="hint" id="qHint" hidden>Tap a title to play. Drag a handle or use the arrows to move a track.</p>
     <ol id="items" aria-describedby="qHint"></ol>
+    <form id="catalogForm" hidden><input type="search" id="catalogQuery" aria-label="Search YouTube Music catalog" maxlength="96" autocomplete="off" placeholder="Search YouTube Music"><button type="submit" id="catalogSubmit">Search</button><button type="button" id="catalogCancel" hidden>Cancel</button></form>
+    <p id="catalogMessage" role="status" hidden></p><ol id="catalogResults" aria-label="Loaded catalog results" hidden></ol>
   </section>
 </div>
 </main>
