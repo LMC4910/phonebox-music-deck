@@ -86,6 +86,16 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatal("rollback failed")
 	}
 	conflict = false
+	// Exact manifest from published community-v1.1.0 (719232b8).
+	// Exercise the previous extension/record schema on every OS without
+	// executing the historical unsigned binary or altering real settings.
+	priorManifest, e := os.ReadFile(filepath.Join("tests", "fixtures", "community-v1.1.0-manifest.json"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(cfg.Folder, "manifest.json"), priorManifest, 0600); e != nil {
+		t.Fatal(e)
+	}
 	// A store-enabled upgrade must keep the original unpacked approval.
 	previousID := storeID
 	t.Cleanup(func() { storeID = previousID })
@@ -93,6 +103,17 @@ func TestInstallLifecycle(t *testing.T) {
 	next, e := install(a, p, reg, self, false)
 	if e != nil || next.Executable == cfg.Executable || next.Origin != cfg.Origin || next.Port != cfg.Port {
 		t.Fatal("upgrade failed", e)
+	}
+	currentManifest, e := os.ReadFile(filepath.Join(next.Folder, "manifest.json"))
+	embeddedManifest, _ := assets.ReadFile("extension/manifest.json")
+	if e != nil || !bytes.Equal(currentManifest, embeddedManifest) || bytes.Equal(currentManifest, priorManifest) {
+		t.Fatal("previous-release manifest not upgraded", e)
+	}
+	if _, e := os.Stat(filepath.Join(next.Folder, "youtube-provider.js")); e != nil {
+		t.Fatal("new provider asset missing after upgrade", e)
+	}
+	if next.Folder != cfg.Folder {
+		t.Fatal("extension folder changed, losing Chrome approval")
 	}
 	if _, e = install(a, p, reg, self, true); e != nil {
 		t.Fatal(e)

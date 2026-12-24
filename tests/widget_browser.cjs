@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
+const {compareScreenshots}=require('./visual_compare.cjs');
 (async()=>{
   const browser=await chromium.launch({headless:true});
   try {
@@ -28,6 +29,20 @@ const path=require('node:path');
       assert.ok(metrics.height>60&&!metrics.overflow&&!metrics.moved&&!metrics.clipped);
       assert.equal(metrics.art,6);
     }
+    await page.setViewportSize({width:390,height:844});
+    async function standardView(name){
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{
+        document.activeElement?.blur();document.querySelector('#items').scrollTop=0;
+        window.scrollTo(0,0);await document.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
+      await page.waitForFunction(()=>[...document.images].every(img=>img.complete));
+      assert.equal(await page.locator('#deckRoot').getAttribute('data-layout'),'standard');
+      return page.screenshot({animations:'disabled',caret:'hide',
+        ...(process.env.SCREENSHOTS?{path:'build/preview-standard-'+name+'.png'}:{})});
+    }
+    const standardBefore=await standardView('before');
     // Verify every layout remains reachable and can be reversed at actual
     // phone sizes. Capture optional visual review artifacts.
     for(const layout of ['compact','full','landscape','artwork','standard']){
@@ -47,6 +62,8 @@ const path=require('node:path');
       if(layout==='full'||layout==='artwork')assert.equal(metric.queue,'none');
       if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-layout-'+layout+'.png'});
     }
+    const standardRestored=await standardView('restored');
+    await compareScreenshots(page,standardBefore,standardRestored,'Standard layout screenshot changed after restoring appearance');
     for(const id of ['seek','volume']){
       const control=page.locator('#'+id);
       assert.equal(await control.evaluate(el=>getComputedStyle(el.parentElement,'::after').backgroundImage),'none');

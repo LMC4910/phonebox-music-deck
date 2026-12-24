@@ -3,6 +3,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
+const {compareScreenshots}=require('./visual_compare.cjs');
 const {version}=require('../extension/manifest.json');
 
 (async()=>{
@@ -37,6 +38,30 @@ const {version}=require('../extension/manifest.json');
     },version);
     await page.goto(pathToFileURL(path.resolve('extension/setup.html')).href);
     assert.equal(await page.textContent('#version'),'v'+version);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Connected'));
+    // Normalize transient pointer/focus and scroll state before both captures.
+    // Opening the details can scroll the viewport or expose a native scrollbar.
+    async function collapsedView(name){
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{
+        document.activeElement?.blur();window.scrollTo(0,0);
+        await document.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
+      assert.equal(await page.locator('details.history').evaluate(el=>el.open),false);
+      assert.equal(await page.evaluate(()=>window.scrollY),0);
+      return page.screenshot({animations:'disabled',caret:'hide',
+        style:'html { scrollbar-color: transparent transparent; }',
+        ...(process.env.SCREENSHOTS?{path:'build/setup-'+name+'.png'}:{})});
+    }
+    const collapsed=await collapsedView('collapsed');
+    await page.locator('details.history summary').click();
+    assert.equal(await page.isChecked('#recentHistory'),false);
+    assert.equal(await page.isChecked('#youtubeWeb'),false);
+    await page.locator('details.history summary').click();
+    const restored=await collapsedView('restored');
+    await compareScreenshots(page,collapsed,restored,'Setup screenshot changed after closing optional controls');
+
     let updateRequests=0;
     await page.route('https://api.github.com/**',r=>{updateRequests++;return r.fulfill({json:[{tag_name:'v9.1.0',draft:false,prerelease:false},{tag_name:'community-v9.2.0',draft:false,prerelease:true}],headers:{'Access-Control-Allow-Origin':'*'}});});
     await page.click('#version');

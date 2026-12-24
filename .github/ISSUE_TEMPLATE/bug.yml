@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a reproducible Music Deck problem
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a disposable queue and review diagnostic exports. Do not share credentials, account IDs, private setup URLs, full settings files, listening history or commercial lyrics.
+  - type: input
+    id: versions
+    attributes:
+      label: Music Deck, PhoneBox Agent, Chrome and Android versions
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Desktop operating system and architecture
+      placeholder: Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected versus actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Redacted error text or logs (optional)
+      description: Review logs locally first. Include only what helps reproduce the issue.

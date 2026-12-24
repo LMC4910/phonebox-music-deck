@@ -51,7 +51,7 @@ These earlier archives predate the exact Agent-version guard and do not qualify 
 <details>
 <summary>Build v1.0.0 from source</summary>
 
-Use Python 3.12 and Go 1.26. On macOS and Linux, use `python3` if that is your Python command.
+Use Python 3.12 and Go 1.26.12 or a newer security patch. On macOS and Linux, use `python3` if that is your Python command.
 
 ```sh
 git clone --branch v1.0.0 https://github.com/LMC4910/phonebox-music-deck.git

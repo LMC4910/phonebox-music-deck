@@ -10,10 +10,10 @@
 | --- | --- | --- | --- |
 | [v1.1.0](https://github.com/LMC4910/phonebox-music-deck/milestone/1) | Installation and onboarding | Get connected with a guided installer and repair common setup problems. | Community preview shipped; store and signing deferred. [Setup checklist](https://github.com/LMC4910/phonebox-music-deck/issues/1) |
 | v1.1.1 | Community maintenance | Discover newer previews safely and recover from interrupted setup checks. | [PR #13](https://github.com/LMC4910/phonebox-music-deck/pull/13); not yet released. |
-| [v1.2.0](https://github.com/LMC4910/phonebox-music-deck/milestone/2) | Playback reliability | Pick up where playback stopped after sleep, a restart or a lost connection. | Partially implemented; [PR #14](https://github.com/LMC4910/phonebox-music-deck/pull/14) and [real-device checklist](docs/recovery-qualification.md). |
-| [v1.3.0](https://github.com/LMC4910/phonebox-music-deck/milestone/3) | Music discovery | Find songs and browse the library from the phone. | [Player checklist](https://github.com/LMC4910/phonebox-music-deck/issues/3) |
-| [v1.4.0](https://github.com/LMC4910/phonebox-music-deck/milestone/4) | Personalization | Choose the layout, appearance and controls for each screen. | [Design checklist](https://github.com/LMC4910/phonebox-music-deck/issues/4) |
-| [v2.0.0](https://github.com/LMC4910/phonebox-music-deck/milestone/5) | Multiple music providers | Switch between supported players from the same deck. | [Provider checklist](https://github.com/LMC4910/phonebox-music-deck/issues/5) |
+| [v1.2.0](https://github.com/LMC4910/phonebox-music-deck/milestone/2) | Playback reliability | Pick up where playback stopped after sleep, a restart or a lost connection. | Recovery candidate implemented; [PR #14](https://github.com/LMC4910/phonebox-music-deck/pull/14) and [real-device checklist](docs/recovery-qualification.md). Full device qualification pending. |
+| [v1.3.0](https://github.com/LMC4910/phonebox-music-deck/milestone/3) | Music discovery | Find songs and browse the library from the phone. | Feature candidates implemented; [player checklist](https://github.com/LMC4910/phonebox-music-deck/issues/3). Device qualification pending. |
+| [v1.4.0](https://github.com/LMC4910/phonebox-music-deck/milestone/4) | Personalization | Choose the layout, appearance and controls for each screen. | Personalization candidate implemented; [design checklist](https://github.com/LMC4910/phonebox-music-deck/issues/4). Device qualification pending. |
+| [v2.0.0](https://github.com/LMC4910/phonebox-music-deck/milestone/5) | Multiple music providers | Switch between supported players from the same deck. | Two browser adapter candidates, [provider evaluation](docs/provider-evaluation.md); switching qualification pending. |
 
 ## Priorities
 
@@ -41,7 +41,7 @@
 ### v1.3.0 · Music discovery and playback controls
 
 - Search the catalog, browse playlists, albums and liked songs, and like or unlike tracks.
-- Already shipped: paging through the loaded queue beyond 30 entries while retaining the current-track marker (71-track automated fixture). Catalog-wide search/add is still pending.
+- Already shipped: paging through the loaded queue beyond 30 entries while retaining the current-track marker (71-track automated fixture). Catalog-wide search/add has a bounded candidate through the current desktop player; paired-device qualification is pending.
 - Replay recent tracks, start radio from the current song, set a sleep timer and show synchronized lyrics where available.
 
 ### v1.4.0 · Personalization
@@ -61,6 +61,8 @@ The [CI workflow](https://github.com/LMC4910/phonebox-music-deck/actions/workflo
 - Add visual regression tests and expand clean installation and upgrade testing across desktop platforms.
 - Separate stable and unsigned community release lanes and redacted local diagnostics exist. Maintain a changelog and strengthen release qualification; do not confuse a simulated CI pass with physical device support.
 - Add issue templates and keep this roadmap current as work ships.
+
+See the [release review checklist](docs/release-review.md) for candidate verification, security checks, repository rules, visual artifacts and owner-only publishing gates.
 
 ## Get involved
 
