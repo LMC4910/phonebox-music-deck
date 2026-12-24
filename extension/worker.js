@@ -363,8 +363,12 @@ async function resumePlayer(event){
       if(s){
         // A hidden Chrome player can report paused=false for minutes at 0:00.
         // Only confirm when the same track's media clock actually advances.
-        const key=JSON.stringify([last.id,s.track?.title,s.track?.artist]);
-        const playing=s.playback==='playing'&&Number.isFinite(s.position);
+        // trackSerial changes on a video or queue-entry transition, even
+        // when two tracks have identical display metadata. Treat transient
+        // player clocks as unconfirmed; a restored position is not playback.
+        const serial=Number.isSafeInteger(s.trackSerial)&&s.trackSerial>0?s.trackSerial:null;
+        const key=JSON.stringify([last.id,serial,s.track?.title,s.track?.artist]);
+        const playing=s.playback==='playing'&&!!s.track?.title&&s.clockSource!=='pending'&&Number.isFinite(s.position);
         if(playing&&baseline?.key===key&&s.position>baseline.position+0.1){
           MusicPlayers.remember(last.id);return await finish('');
         }
