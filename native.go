@@ -37,7 +37,7 @@ func validToken(n int64) bool {
 		if arg == 14 {
 			return rev >= 1 && rev <= 3839
 		}
-		if arg >= 16 && arg <= 27 || arg >= 32 && arg <= 63 {
+		if arg >= 16 && arg <= 31 || arg >= 32 && arg <= 63 {
 			return true
 		}
 		if arg < 64 || rev > 16777216 {
@@ -48,7 +48,7 @@ func validToken(n int64) bool {
 	case 2, 3, 5, 6, 13:
 		return arg == 0
 	case 12:
-		return arg < 16
+		return arg < 28
 	case 14:
 		return true
 	case 15:
@@ -110,7 +110,7 @@ func sanitize(s object) ([]byte, error) {
 	for _, k := range []string{"title", "artist", "album"} {
 		track[k] = clean(obj(s["track"])[k], 130)
 	}
-	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch"} {
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums"} {
 		cap[k] = obj(s["cap"])[k] == true
 	}
 	out["track"] = track
@@ -231,7 +231,14 @@ func sanitize(s object) ([]byte, error) {
 				results = []object{}
 				break
 			}
-			results = append(results, object{"title": title, "artist": clean(row["artist"], 130), "add": row["add"] == true})
+			entry := object{"title": title, "artist": clean(row["artist"], 130)}
+			switch str(row["kind"]) {
+			case "playlist", "album":
+				entry["kind"], entry["open"] = row["kind"], row["open"] == true
+			default:
+				entry["kind"], entry["add"] = "song", row["add"] == true
+			}
+			results = append(results, entry)
 			if len(results) >= 12 {
 				break
 			}

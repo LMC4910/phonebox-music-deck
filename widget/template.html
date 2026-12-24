@@ -99,6 +99,8 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.035em;margin-right:auto}
 .queue-head:has(.caption[data-count=yes]) h2{margin-right:4px}
 .caption[data-count=yes]{flex-basis:auto;margin:0 auto 0 0;order:0;font-size:13px}
 #catalogToggle{color:var(--accent);min-height:36px;padding:0 6px}
+#libraryNav:not([hidden]){display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
+#libraryNav button{white-space:nowrap;min-height:40px;padding:0 10px;background:var(--field);color:var(--dim)}
 #catalogForm:not([hidden]){display:flex;gap:6px;margin:0 0 8px}
 #catalogQuery{flex:1;min-width:0;background:var(--field);border:0;border-radius:6px;padding:8px;font-size:16px}
 #catalogSubmit,#catalogCancel,.catalog-add{min-height:44px;padding:0 10px;color:var(--accent);background:var(--field)}
@@ -203,6 +205,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
     <div id="players" aria-label="Playing instances" hidden></div>
     <p class="hint" id="qHint" hidden>Tap a title to play. Drag a handle or use the arrows to move a track.</p>
     <ol id="items" aria-describedby="qHint"></ol>
+    <div id="libraryNav" aria-label="Music library" hidden><button type="button" id="libraryHome">Library</button><button type="button" id="libraryLiked">Liked songs</button><button type="button" id="libraryPlaylists">Playlists</button><button type="button" id="libraryAlbums">Albums</button></div>
     <form id="catalogForm" hidden><input type="search" id="catalogQuery" aria-label="Search YouTube Music catalog" maxlength="96" autocomplete="off" placeholder="Search YouTube Music"><button type="submit" id="catalogSubmit">Search</button><button type="button" id="catalogCancel" hidden>Cancel</button></form>
     <p id="catalogMessage" role="status" hidden></p><ol id="catalogResults" aria-label="Loaded catalog results" hidden></ol>
   </section>

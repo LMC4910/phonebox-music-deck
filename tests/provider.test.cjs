@@ -577,3 +577,32 @@ test('catalog search waits for real new result nodes and adds only by video iden
   const added=await doit(OP.REFRESH,16);assert.equal(added.ack.status,'ok');assert.equal(items.length,5);
   assert.equal(items.at(-1).videoId,'catalog0001');
 });
+test('library links and collection entries are exact same-origin navigation, not arbitrary URLs',async()=>{
+  const {p,doc,doit}=duplicates();
+  let clicks=[];
+  const visible={isConnected:true,getClientRects:()=>[1],getAttribute:()=>null};
+  const link=(href,title)=>({...visible,textContent:title,getAttribute:k=>k==='href'?href:null,click(){
+    clicks.push(href);const u=new URL(href,'https://music.youtube.com/');doc.location.pathname=u.pathname;doc.location.search=u.search;
+  }});
+  const home=link('/library','Library'),playlists=link('/library/playlists','Playlists'),liked=link('/playlist?list=LM','Liked songs'),
+    unsafe=link('https://example.invalid/library/albums','Albums'),playlist=link('/playlist?list=PLtest123','A playlist'),
+    other=link('/playlist?list=PLtest456','Other playlist');
+  doc.querySelectorAll=s=>s.includes('ytmusic-guide-entry-renderer')?[home,playlists,liked,unsafe]:[];
+  let card={...visible,querySelectorAll:s=>s==='a[href]'?[playlist]:[],querySelector:()=>null};
+  const library={querySelectorAll:s=>s==='ytmusic-two-row-item-renderer'?[card]:[]};
+  const prior=doc.querySelector;
+  doc.querySelector=s=>s==='ytmusic-browse-response'?library:prior(s);
+  const initial=p.capture();assert.equal(initial.cap.libraryHome,true);assert.equal(initial.cap.libraryAlbums,false);
+  assert.equal((await doit(OP.REFRESH,31)).ack.status,'error');assert.deepEqual(clicks,[]);
+  const result=await doit(OP.REFRESH,28);assert.equal(result.ack.status,'ok');assert.deepEqual(clicks,['/library']);
+  assert.equal(result.catalog[0].kind,'playlist');assert.equal(result.catalog[0].open,true);
+  assert.doesNotMatch(JSON.stringify(result.catalog),/PLtest123/);
+  const stale=p.capture().rev;
+  card={...card,querySelectorAll:s=>s==='a[href]'?[other]:[]};
+  assert.equal((await p.perform(P.pack(stale,OP.PLAYER,16))).ack.status,'error');
+  assert.deepEqual(clicks,['/library']);
+  assert.equal((await doit(OP.PLAYER,16)).ack.status,'ok');
+  assert.deepEqual(clicks,['/library','/playlist?list=PLtest456']);
+  assert.equal((await doit(OP.REFRESH,29)).ack.status,'ok');
+  assert.equal(doc.location.search,'?list=LM');
+});

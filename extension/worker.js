@@ -329,7 +329,7 @@ async function discover(tabs){
 }
 async function publish(sample,port,tabId){
   const op=MusicProtocol.unpack(sample.ack?.token)?.op;
-  if(op===MusicProtocol.OP.PLAYER||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0&&MusicProtocol.unpack(sample.ack?.token).arg<=8))
+  if(op===MusicProtocol.OP.PLAYER&&MusicProtocol.unpack(sample.ack?.token).arg<16||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0&&MusicProtocol.unpack(sample.ack?.token).arg<=8))
     controllerAck={ack:sample.ack,until:Date.now()+17000};
   MusicArtwork.fillMissing(tabId,sample);
   if(activeTrace)activeTrace.step='publish';
@@ -405,7 +405,7 @@ async function dispatch(token,target,sent=Date.now()){
   const age=Date.now()-sent;
   if(config.enabled!==true||checkedPort(config.port)!==target.port||age< -50||age>=7000||!link)
     return trace('discard',age< -50||age>=7000?'expired':'connection_changed',token);
-  if(cmd.op===MusicProtocol.OP.PLAYER){
+  if(cmd.op===MusicProtocol.OP.PLAYER&&cmd.arg<16){
     if(!current?.choices||cmd.rev!==current.sample.rev)return trace('discard','stale_player',token);
     const player=MusicPlayers.select(current,cmd.arg);
     if(player){await saveAffinity();await publish({...player.sample,ack:{token,status:'ok'}},target.port,player.id);}

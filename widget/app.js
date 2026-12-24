@@ -133,13 +133,17 @@
     const can=available()&&state.cap?.catalogSearch===true;
     let results=available()&&Array.isArray(state.catalog)?state.catalog.slice(0,12):[];
     if(results.some(r=>typeof r?.title!=='string'||!r.title))results=[];
-    const visible=can||results.length>0||catalogOpen&&available();
+    const library=['libraryHome','libraryLiked','libraryPlaylists','libraryAlbums'];
+    const libraryAvailable=available()&&library.some(id=>state.cap?.[id]===true);
+    const visible=can||libraryAvailable||results.length>0||catalogOpen&&available();
     $('catalogToggle').hidden=!visible;
     $('catalogToggle').textContent=catalogOpen?'Queue':'Catalog';
     $('catalogToggle').disabled=!!searchJob;
     $('catalogToggle').setAttribute('aria-pressed',String(catalogOpen));
     const open=catalogOpen&&available();
-    $('catalogForm').hidden=!open;
+    $('catalogForm').hidden=!open||!can&&!searchJob;
+    $('libraryNav').hidden=!open||!libraryAvailable;
+    for(const id of library){$(id).hidden=state.cap?.[id]!==true;$(id).disabled=!!pending||!!searchJob||!available();}
     $('catalogResults').hidden=!open;
     $('catalogMessage').hidden=!open;
     $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer.':'Search the catalog, not just the loaded queue.');
@@ -158,9 +162,10 @@
       const line=document.createElement('li'),label=document.createElement('span'),artist=document.createElement('span');
       label.className='label';label.textContent=row.title;
       artist.className='subtitle';artist.textContent=typeof row.artist==='string'?row.artist:'';
-      label.append(artist);line.append(label,button('catalog-add','Add to queue','Add '+row.title+' to queue',()=>{
-        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.REFRESH,16+index);
-      },!!pending||!row.add));return line;
+      const collection=row.kind==='playlist'||row.kind==='album';
+      label.append(artist);line.append(label,button('catalog-add',collection?'Open':'Add to queue',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
+        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(collection?OP.PLAYER:OP.REFRESH,16+index);
+      },!!pending||(collection?!row.open:!row.add)));return line;
     }));
   }
   function update(map){
@@ -454,6 +459,8 @@
     if(!lastNotice)message(api?'':'Open this widget in PhoneBox.');
     else if(!pending&&lastNotice==='Sending to your PC…')message('',isError);
   }
+  for(const [id,arg] of Object.entries({libraryHome:28,libraryLiked:29,libraryPlaylists:30,libraryAlbums:31}))
+    $(id).onclick=()=>{if(state.cap?.[id]===true)issue(OP.REFRESH,arg);};
   $('catalogToggle').onclick=()=>{if(!searchJob){catalogOpen=!catalogOpen;catalogNotice='';paint();}};
   $('catalogCancel').onclick=()=>{stopSearch('Search cancelled.',true);paint();};
   $('catalogForm').onsubmit=event=>{
