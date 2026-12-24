@@ -1,6 +1,13 @@
 importScripts('protocol.js','discovery.js','artwork.js','recovery.js','sleep-timer.js','search-wire.js');
 const HOST='com.phoneboxcommunity.musicdeck';
-const MUSIC='https://music.youtube.com/';
+const MUSIC='https://music.youtube.com/',YOUTUBE='https://www.youtube.com/';
+let switchAvailable=false;
+const providerKind=sample=>sample?.provider==='YouTube'?'YouTube':'YouTube Music';
+const tabKind=tab=>tab.url?.startsWith(YOUTUBE)?'YouTube':'YouTube Music';
+async function youtubeAllowed(){
+  try{const c=await chrome.storage.local.get(['enabled','youtubeWeb']);return c.enabled===true&&c.youtubeWeb===true&&!!chrome.permissions&&await chrome.permissions.contains({origins:[YOUTUBE+'*']});}
+  catch{return false;}
+}
 let link=null, request=null,tickBusy=false,timer=null,lastSent=0,lastCore='',lastStatus='';
 let queued=null, source=null, resume=null, starting=false, lastWake=0, controllerAck=null;
 let reloadPending=false, rescan=false, tabGeneration=0;
@@ -88,7 +95,7 @@ async function setSleep(record){
   lastSent=0;
 }
 function timerState(sample,tabId){
-  return {...sample,cap:{...sample.cap,sleepTimer:!!chrome.alarms&&Number.isInteger(tabId)&&sample.cap?.play===true},
+  return {...sample,cap:{...sample.cap,switchProvider:switchAvailable&&Number.isInteger(tabId),sleepTimer:!!chrome.alarms&&Number.isInteger(tabId)&&sample.cap?.play===true},
     sleepDeadline:sleepRecord&&sleepRecord.tabId===tabId?sleepRecord.deadline:0};
 }
 async function checkSleep(config,tabs,tab){
@@ -146,7 +153,7 @@ function saveRecent(){
   return recentWrites;
 }
 async function rememberRecent(sample,tab){
-  if(!recentEnabled||!Number.isInteger(tab)||musicTabs.size!==1||sample.playback!=='playing'||sample.clockSource==='pending'||
+  if(!recentEnabled||providerKind(sample)!=='YouTube Music'||!Number.isInteger(tab)||musicTabs.size!==1||sample.playback!=='playing'||sample.clockSource==='pending'||
      !Number.isFinite(sample.position)||sample.position<2||!videoId(sample.currentVideo)||!sample.track?.title)return;
   if(recent[0]?.video===sample.currentVideo)return;
   const row={video:sample.currentVideo,title:MusicProtocol.clean(sample.track.title),artist:MusicProtocol.clean(sample.track.artist)};
@@ -155,7 +162,7 @@ async function rememberRecent(sample,tab){
   recentRev=MusicProtocol.version();await saveRecent();
 }
 function recentView(sample,tab){
-  const supported=recentEnabled&&Number.isInteger(tab)&&musicTabs.size===1;
+  const supported=recentEnabled&&providerKind(sample)==='YouTube Music'&&Number.isInteger(tab)&&musicTabs.size===1;
   return {...sample,cap:{...sample.cap,recent:supported},
     recentRev:supported?recentRev:0,recentTracks:supported?recent.map(({title,artist})=>({title,artist})):[]};
 }
@@ -322,12 +329,21 @@ async function report(text){
   await chrome.storage.session.set({bridgeStatus:text,desktopVersion});
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function tabsNow(){
-  const tabs=await chrome.tabs.query({url:MUSIC+'*'});
-  if(tabs.length)launchUntil=0;
+async function tabsNow(onlyMusic=false){
+  const music=await chrome.tabs.query({url:MUSIC+'*'});
+  if(music.length)launchUntil=0;
+  if(onlyMusic)return music;
+  const videos=await youtubeAllowed()?await chrome.tabs.query({url:YOUTUBE+'watch*'}):[];
+  const tabs=[...music,...videos.filter(t=>!music.some(m=>m.id===t.id))];
   musicTabs=new Set(tabs.map(tab=>tab.id));
   return tabs;
 }
+chrome.permissions?.onRemoved?.addListener(({origins})=>{
+  if(origins?.includes(YOUTUBE+'*')){
+    tabGeneration++;switchAvailable=false;forgetSource();rescan=true;
+    void chrome.storage.local.set({youtubeWeb:false}).then(()=>tick());
+  }
+});
 // During navigation Chrome can expose a pending URL before a music URL
 // matches the regular query. Only check loading tabs immediately before launch.
 async function openingMusic(){
@@ -349,14 +365,15 @@ const reconnecting=new Set();
 function reconnect(tab){
   // Reloading an unpacked extension invalidates listeners in already open pages.
   // Reattach the packaged top-frame listener without reloading the user's queue.
-  if(!chrome.scripting||tab.status!=='complete'||tab.discarded||!tab.url?.startsWith(MUSIC)||
+  if(!chrome.scripting||tab.status!=='complete'||tab.discarded||!(tab.url?.startsWith(MUSIC)||tab.url?.startsWith(YOUTUBE+'watch?'))||
      reconnecting.has(tab.id))return;
   reconnecting.add(tab.id);
   const target={tabId:tab.id,frameIds:[0]};
-  void chrome.scripting.executeScript({target,world:'MAIN',files:['queue-page.js']})
+  const external=tabKind(tab)==='YouTube';
+  void chrome.scripting.executeScript({target,world:'MAIN',files:[external?'youtube-page.js':'queue-page.js']})
     .catch(()=>{}).then(()=>chrome.scripting.executeScript({
     target,
-    files:['protocol.js','recovery.js','provider.js','content.js']
+    files:external?['protocol.js','youtube-provider.js','player-adapters.js','content.js']:['protocol.js','recovery.js','provider.js','player-adapters.js','content.js']
   })).catch(()=>{}).finally(()=>setTimeout(()=>reconnecting.delete(tab.id),15000));
 }
 async function discover(tabs){
@@ -364,11 +381,14 @@ async function discover(tabs){
     const sample=await chrome.tabs.sendMessage(tab.id,{type:'capture'},{frameId:0}).catch(()=>null);
     if(!sample)reconnect(tab);
     return {id:tab.id,lastAccessed:tab.lastAccessed,
-      sample:sample?.schema===2&&MusicProtocol.pack(sample.rev,1)!==null?sample:null};
+      sample:sample?.schema===2&&MusicProtocol.pack(sample.rev,1)!==null&&providerKind(sample)===tabKind(tab)?sample:null};
   }));
-  const selected=MusicPlayers.choose(players);await saveAffinity();return selected;
+  const selected=MusicPlayers.choose(players);
+  switchAvailable=new Set(players.filter(t=>t.sample?.track?.title).map(t=>providerKind(t.sample))).size>1;
+  await saveAffinity();return selected;
 }
 async function publish(sample,port,tabId){
+  if(providerKind(sample)==='YouTube')sample={...sample,canWake:false};
   const op=MusicProtocol.unpack(sample.ack?.token)?.op;
   if(op===MusicProtocol.OP.PLAYER&&(MusicProtocol.unpack(sample.ack?.token).arg<16||MusicProtocol.unpack(sample.ack?.token).arg>=30)||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0&&MusicProtocol.unpack(sample.ack?.token).arg<=8))
     controllerAck={ack:sample.ack,until:Date.now()+17000};
@@ -435,7 +455,7 @@ async function dispatchSearch(token,target,sent){
 }
 async function replayRecent(token,target,sent,cmd,live,config){
   const index=cmd.arg-30,record=recent[index],identity=target.tabId;
-  if(!recentEnabled||config.recentHistory!==true||cmd.rev!==recentRev||!record||!videoId(record.video)||
+  if(target.provider==='YouTube'||!recentEnabled||config.recentHistory!==true||cmd.rev!==recentRev||!record||!videoId(record.video)||
      live.length!==1||live[0].id!==identity||!chrome.tabs.update)return;
   const current=await discover(live);
   if(current?.id!==identity||current.sample.localActionAt>sent)return;
@@ -487,14 +507,23 @@ async function dispatch(token,target,sent=Date.now()){
   const age=Date.now()-sent;
   if(config.enabled!==true||checkedPort(config.port)!==target.port||age< -50||age>=7000||!link)
     return trace('discard',age< -50||age>=7000?'expired':'connection_changed',token);
+  if(cmd.op===MusicProtocol.OP.PLAYER&&cmd.arg===42){
+    const fresh=current||await discover(live);
+    if(!switchAvailable||fresh?.sample.rev!==cmd.rev||fresh.id!==target.tabId)return;
+    MusicPlayers.clearSelection();await saveAffinity();
+    const choice=await discover(live);
+    if(!choice?.choices)return;
+    source={tabId:undefined,port:target.port,key:target.key,provider:null};
+    await publish({...choice.sample,ack:{token,status:'ok'}},target.port);return;
+  }
   if(cmd.op===MusicProtocol.OP.PLAYER&&cmd.arg>=30)return replayRecent(token,target,sent,cmd,live,config);
   if(cmd.op===MusicProtocol.OP.PLAYER&&cmd.arg<16){
     if(!current?.choices||cmd.rev!==current.sample.rev)return trace('discard','stale_player',token);
     const player=MusicPlayers.select(current,cmd.arg);
-    if(player){await saveAffinity();await publish({...player.sample,ack:{token,status:'ok'}},target.port,player.id);}
+    if(player){await saveAffinity();source={tabId:player.id,port:target.port,key:target.key,provider:providerKind(player.sample)};await publish({...player.sample,ack:{token,status:'ok'}},target.port,player.id);}
     return;
   }
-  if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId))return trace('discard','ambiguous_player',token);
+  if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId)||tabKind(live.find(t=>t.id===target.tabId)||{})!==target.provider)return trace('discard','ambiguous_player',token);
   if(cmd.op===MusicProtocol.OP.REFRESH&&cmd.arg>0&&cmd.arg<=8){
     const fresh=current||await discover(live),sample=fresh?.sample;
     if(!chrome.alarms||fresh?.id!==target.tabId||sample?.rev!==cmd.rev||sample.cap?.play!==true)
@@ -512,6 +541,7 @@ async function dispatch(token,target,sent=Date.now()){
     await publish({...rotated,ack:{token,status:detail?'error':'ok',detail}},target.port,target.tabId);
     return;
   }
+  if(target.provider==='YouTube'&&!await youtubeAllowed())return;
   const updated=await applyTo(target.tabId,token);
   if(updated?.schema===2&&source===target)await publish(updated,target.port,target.tabId);
   else trace('discard',updated?'source_changed':'no_reply',token);
@@ -565,7 +595,7 @@ async function resumePlayer(event){
     const win=await chrome.windows.get(windowId,{populate:true}).catch(()=>null);
     if(!win||win.focused||win.state!==restore.state||win.width!==restore.width||win.height!==restore.height||
        win.tabs?.length!==1||win.tabs[0].id!==tabId)return;
-    if((await tabsNow()).some(t=>t.id===tabId&&t.windowId===windowId))
+    if((await tabsNow(true)).some(t=>t.id===tabId&&t.windowId===windowId))
       await chrome.windows.update(windowId,{state:'minimized'}).catch(()=>{});
   }
   async function finish(detail,sample=last?.sample){
@@ -578,14 +608,14 @@ async function resumePlayer(event){
   try{
     port=checkedPort((await chrome.storage.local.get('port')).port);
     if(!await allowed())return;
-    let tabs=await tabsNow();
+    let tabs=await tabsNow(true);
     if(cold&&!tabs.length)launchUntil=sent+45000;
     if(tabs.length===1&&tabs[0].discarded&&await allowed())
       await chrome.tabs.reload(tabs[0].id);
     if(!tabs.length&&!cold&&Date.now()>=launchUntil){
       await publish(pending('Starting YouTube Music…'),port);
       const windows=await chrome.windows?.getAll?.({populate:false});
-      tabs=await tabsNow();
+      tabs=await tabsNow(true);
       if(!tabs.length&&await allowed()&&!await openingMusic()){
         launchUntil=Date.now()+45000;
         activeTrace.step='launch';
@@ -596,10 +626,10 @@ async function resumePlayer(event){
           return await finish(result.error||'Unable to start YouTube Music.');
         }
         if(result?.launched&&windows)previousWindows=new Set(windows.map(w=>w.id));
-        if(result?.launched===false&&await allowed()&&!(await tabsNow()).length&&!await openingMusic()){
+        if(result?.launched===false&&await allowed()&&!(await tabsNow(true)).length&&!await openingMusic()){
           try{createdTab=(await chrome.tabs.create({url:MUSIC,active:false}))?.id;}
           catch{
-            if(!(await tabsNow()).length&&await allowed())
+            if(!(await tabsNow(true)).length&&await allowed())
               createdTab=(await chrome.windows.create({url:MUSIC,focused:false,type:'popup'})).tabs?.[0]?.id;
           }
         }
@@ -607,7 +637,7 @@ async function resumePlayer(event){
     }
     let lastPhase='';
     while(Date.now()<deadline&&await allowed()){
-      tabs=await tabsNow();
+      tabs=await tabsNow(true);
       if(last?.id!=null&&!tabs.some(t=>t.id===last.id)){
         last=null;
         return await finish('YouTube Music was closed.');
@@ -652,7 +682,7 @@ async function resumePlayer(event){
       const retry=attempts===1&&retryAt>0&&Date.now()>=retryAt&&attempted===last?.id&&attemptKey===pausedKey;
       if(settled&&s?.cap?.play&&s.playback==='paused'&&(!attempts||retry)){
         if(Date.now()>=deadline||!await allowed())return;
-        const check=await tabsNow();
+        const check=await tabsNow(true);
         if(tabKey(check)!==tabKey(tabs))continue;
         if(check.length>1&&(await discover(check))?.id!==last.id)continue;
         // Recovery only on an explicit native cold Resume, in the one
@@ -669,7 +699,7 @@ async function resumePlayer(event){
               MusicRecovery.target(saved,fresh.sample,{profile:cfg.profile||'',now:Date.now(),sent,single:true,cold:true})!==target)
               continue;
             if(!await allowed()||epoch!==checkpointGeneration||generation!==tabGeneration||Date.now()>=deadline)return;
-            const match=await tabsNow();
+            const match=await tabsNow(true);
             if(match.length!==1||match[0].id!==last.id||generation!==tabGeneration||epoch!==checkpointGeneration)return;
             const restored=await Promise.race([chrome.tabs.sendMessage(last.id,{type:'restorePosition',rev:s.rev,
               sent,savedAt:saved.savedAt},{frameId:0}).catch(()=>false),sleep(3000)]);
@@ -755,7 +785,7 @@ async function tick(){
     }else missingSince=null;
     const valid=!!tab,wake=config.launch!==false;
     const sample=tab?.sample||{schema:2,rev:0,state:'offline',observedAt:Date.now(),rows:[]};
-    sample.canWake=wake;
+    sample.canWake=wake&&providerKind(sample)!=='YouTube';
     if(searchAck&&source?.tabId===tab?.id)sample.searchTransfer=searchAck.value;
     if(controllerAck?.until>Date.now())sample.ack=controllerAck.ack;
     if(sample.signedOut&&!sample.track?.title)sample.notice='Sign in to YouTube Music on your computer.';
@@ -770,9 +800,9 @@ async function tick(){
     const jumped=moving&&lastClock&&Math.abs(sample.position-lastClock.position-
       (sample.observedAt-lastClock.at)/1000*lastClock.rate)>1.5;
     const shouldPost=Date.now()-lastSent>=(moving?2000:12000) || core!==lastCore || !!jumped;
-    if(!valid || source?.tabId!==tab?.id || source?.port!==port || source?.key!==key){
+    if(!valid || source?.tabId!==tab?.id || source?.port!==port || source?.key!==key||source?.provider!==providerKind(sample)){
       searchSession=null;searchAck=null;delete rendered.searchTransfer;
-      source=valid?{tabId:tab.id,port,key}:null;
+      source=valid?{tabId:tab.id,port,key,provider:providerKind(sample)}:null;
       discard(queued,'source_changed');queued=null;
     }
     const res=await native({op:'exchange',port,stream:true,active:valid,wake,profile:config.profile||'',state:shouldPost?rendered:null});
@@ -789,7 +819,7 @@ async function tick(){
     }
     if(wake&&MusicProtocol.unpack(res.resume?.token)?.op===MusicProtocol.OP.RESUME&&Number.isSafeInteger(res.resume.sent))
       resume={...res.resume,cold:true};
-    if(!resume&&!queued&&!MusicProtocol.unpack(res.token))await rememberCheckpoint(sample,tabs.length===1,config,generation,epoch);
+    if(!resume&&!queued&&!MusicProtocol.unpack(res.token)&&providerKind(sample)==='YouTube Music'&&sample.state!=='multiple-sources')await rememberCheckpoint(sample,tabs.filter(t=>tabKind(t)==='YouTube Music').length===1,config,generation,epoch);
     if(valid&&MusicProtocol.unpack(res.token)){
       const event={token:res.token,sent:Date.now()};
       await execute(event,()=>dispatch(event.token,source,event.sent));
@@ -818,11 +848,13 @@ async function stop(oldPort){
   drop();lastSent=0;lastCore='';resetRetry();MusicArtwork.clear();await clearAffinity();
 }
 async function configure(message) {
-  const old=await chrome.storage.local.get(['enabled','port','profile','restorePosition','resumeCheckpoint']);
+  const old=await chrome.storage.local.get(['enabled','port','profile','restorePosition','resumeCheckpoint','youtubeWeb']);
   const profile=message.profile||'';
   if(profile&&!/^(Default|Profile [1-9][0-9]{0,3})$/.test(profile))return {error:'Use Default or Profile 1, Profile 2, etc.'};
   if(!Number.isInteger(message.port)||message.port<1024||message.port>65535)return {error:'Invalid local port.'};
+  if(message.youtubeWeb===true&&(!chrome.permissions||!await chrome.permissions.contains({origins:[YOUTUBE+'*']})))return {error:'Approve YouTube website access first.'};
   checkpointGeneration++;searchSession=null;searchAck=null;
+  if((old.youtubeWeb===true)!==(message.enabled===true&&message.youtubeWeb===true)){tabGeneration++;switchAvailable=false;forgetSource();rescan=true;}
   await checkpointWrites;
   if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port||(old.profile||'')!==profile)){
     await configureRecent({enabled:false,profile});
@@ -831,7 +863,7 @@ async function configure(message) {
   }
   if(!message.enabled||(old.profile||'')!==profile)await clearAffinity();
   const recover=message.enabled===true&&message.launch!==false&&message.restorePosition===true;
-  const settings={enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile,restorePosition:recover,recentHistory:message.enabled===true&&message.recentHistory===true};
+  const settings={enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile,restorePosition:recover,recentHistory:message.enabled===true&&message.recentHistory===true,youtubeWeb:message.enabled===true&&message.youtubeWeb===true};
   if(!recover||(old.profile||'')!==profile||old.restorePosition!==true)settings.resumeCheckpoint=null;
   await chrome.storage.local.set(settings);await configureRecent(settings);
   trace(message.enabled===true?'controls.enabled':'controls.disabled');
@@ -881,13 +913,13 @@ async function checkSetup(message){
 let settings=Promise.resolve();
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return false;
-  if(message?.type==='mediaError'&&sender.frameId===0&&sender.tab&&sender.url?.startsWith(MUSIC)){
+  if(message?.type==='mediaError'&&sender.frameId===0&&sender.tab&&(sender.url?.startsWith(MUSIC)||sender.url?.startsWith(YOUTUBE+'watch?'))){
     const context=activeTrace&&source?.tabId===sender.tab.id?{...activeTrace}:
       {sent:Date.now(),id:'media-'+Date.now()+'-'+(++mediaSequence),step:'media'};
     const codes=['media_unknown','media_aborted','media_network','media_decode','media_unsupported'];
     const reason=Number.isInteger(message.code)&&codes[message.code]||codes[0];
-    chrome.storage.local.get('enabled').then(({enabled})=>{
-      if(enabled)trace('media.error',reason,null,context);
+    chrome.storage.local.get(['enabled','youtubeWeb']).then(({enabled,youtubeWeb})=>{
+      if(enabled&&(sender.url?.startsWith(MUSIC)||youtubeWeb===true))trace('media.error',reason,null,context);
     });
     return false;
   }
@@ -901,8 +933,8 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     });
     settings=p.catch(()=>{});p.then(reply,e=>reply({error:e.message}));return true;
   }
-  if(message?.type==='wake'&&sender.frameId===0&&sender.tab&&sender.url?.startsWith(MUSIC)){
-    chrome.storage.local.get('enabled').then(({enabled})=>{if(enabled) start();});
+  if(message?.type==='wake'&&sender.frameId===0&&sender.tab&&(sender.url?.startsWith(MUSIC)||sender.url?.startsWith(YOUTUBE+'watch?'))){
+    chrome.storage.local.get(['enabled','youtubeWeb']).then(({enabled,youtubeWeb})=>{if(enabled&&(sender.url?.startsWith(MUSIC)||youtubeWeb===true)) start();});
   }
   return false;
 });

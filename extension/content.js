@@ -1,8 +1,11 @@
 (() => {
   // A normal page load and a reconnect can arrive together.
-  if(location.origin!=='https://music.youtube.com'||globalThis.musicDeckAttached)return;
+  if(globalThis.musicDeckAttached)return;
+  const name=MusicProviderAdapters.name(location.href),provider=MusicProviderAdapters.create(document,()=>navigator.mediaSession?.metadata);
+  if(!provider)return;
   globalThis.musicDeckAttached=true;
-  const provider=createMusicProvider(document,()=>navigator.mediaSession?.metadata);
+  const outside=name==='YouTube';
+  async function permitted(){const c=await chrome.storage.local.get(['enabled','youtubeWeb']);return c.enabled===true&&c.youtubeWeb===true&&MusicProviderAdapters.name(location.href)==='YouTube';}
   // Capture real media failures even if autoplay advanced without a phone tap.
   // Never send the media URL, account details or browser error strings.
   document.addEventListener?.('error',event=>{
@@ -12,6 +15,16 @@
   },true);
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
     if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply','restorePosition','sleepPause','searchCatalog'].includes(message.type))return false;
+    if(outside){
+      if(!['capture','apply','sleepPause'].includes(message.type))return false;
+      permitted().then(ok=>{
+        if(!ok)return null;
+        if(message.type==='capture')return provider.capture();
+        if(message.type==='sleepPause')return provider.sleepPause(message);
+        if(!Number.isSafeInteger(message.token))return null;
+        return provider.perform(message.token);
+      }).then(reply,()=>reply(null));return true;
+    }
     if(message.type==='capture'){watchQueue();reply(provider.capture());return false;}
     if(message.type==='restorePosition'){
       chrome.storage.local.get(['enabled','launch','restorePosition','profile','resumeCheckpoint']).then(config=>{
@@ -62,5 +75,5 @@
   }
   for(const type of ['loadedmetadata','playing','pause','ended','seeked','ratechange','waiting'])
     document.addEventListener?.(type,changed,true);
-  watchQueue();wake();
+  if(!outside)watchQueue();wake();
 })();

@@ -48,7 +48,7 @@ func validToken(n int64) bool {
 	case 2, 3, 5, 6, 13:
 		return arg == 0
 	case 12:
-		return arg < 42
+		return arg < 43
 	case 14:
 		return true
 	case 15:
@@ -56,7 +56,7 @@ func validToken(n int64) bool {
 	case 4, 7:
 		return arg <= 100
 	case 8, 9:
-		return arg < 42
+		return arg < 43
 	case 10:
 		return arg/32 < 30 && arg%32 < 30 && arg/32 != arg%32
 	}
@@ -110,7 +110,7 @@ func sanitize(s object) ([]byte, error) {
 	for _, k := range []string{"title", "artist", "album"} {
 		track[k] = clean(obj(s["track"])[k], 130)
 	}
-	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums", "lyrics", "upNext", "recent"} {
+	for _, k := range []string{"play", "previous", "next", "seek", "volume", "shuffle", "repeat", "refresh", "sleepTimer", "like", "radio", "catalogSearch", "libraryHome", "libraryLiked", "libraryPlaylists", "libraryAlbums", "lyrics", "upNext", "recent", "switchProvider"} {
 		cap[k] = obj(s["cap"])[k] == true
 	}
 	out["track"] = track
@@ -124,7 +124,7 @@ func sanitize(s object) ([]byte, error) {
 	case "player", "bar", "media", "pending":
 		out["clockSource"] = s["clockSource"]
 	}
-	if s["provider"] == "YouTube Music" {
+	if s["provider"] == "YouTube Music" || s["provider"] == "YouTube" {
 		out["provider"] = s["provider"]
 	}
 	out["cap"] = cap

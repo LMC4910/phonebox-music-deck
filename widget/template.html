@@ -42,7 +42,7 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(22px,7vw,32px);letter-spacing:-.04em;line-height:1.12;margin:6px 0;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .meta,.subtitle,.track{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{font-size:16px;color:var(--dim)}
-.track-actions{display:flex;flex-wrap:wrap;gap:5px} #likeTrack,#radioTrack,#lyricsTrack{color:var(--dim);padding:0 8px;min-height:36px;background:var(--field);margin-top:4px} #likeTrack[aria-pressed=true]{color:var(--accent)}
+.track-actions{display:flex;flex-wrap:wrap;gap:5px} #likeTrack,#radioTrack,#lyricsTrack,#switchProvider{color:var(--dim);padding:0 8px;min-height:36px;background:var(--field);margin-top:4px} #likeTrack[aria-pressed=true]{color:var(--accent)}
 #album{font-size:13px;color:var(--muted);margin-top:2px}
 .seek{margin-top:10px}
 .clock{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:-6px;pointer-events:none}
@@ -213,7 +213,7 @@ main[data-swipe=true] #gestureArt{touch-action:pan-y;cursor:ew-resize}
   <section class="now" aria-label="Now playing">
     <div class="hero">
       <div class="art" id="gestureArt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0m11-2a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0"/></svg><img id="art" alt="" hidden></div>
-      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button><button id="lyricsTrack" type="button" aria-pressed="false" hidden>Lyrics</button></div></div>
+      <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button><button id="lyricsTrack" type="button" aria-pressed="false" hidden>Lyrics</button><button id="switchProvider" type="button" hidden>Switch player</button></div></div>
     </div>
     <div class="seek"><span class="rail"><input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek" disabled></span><div class="clock"><span id="at">0:00</span><span id="duration">0:00</span></div></div>
     <div class="transport">

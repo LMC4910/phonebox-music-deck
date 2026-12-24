@@ -78,3 +78,10 @@ On Windows + paired Android, with current candidate installed and a disposable p
 - Hide and restore optional controls, reopen the widget and verify preferences remain local where WebView storage allows. Check artwork accents against the dark background and the fallback with missing/monochrome art.
 - Enable swipe on artwork: a deliberate horizontal swipe skips in the chosen direction; vertical scrolling, queue drag and stale track gestures must not trigger another playback command. Turn it off and verify swipes no longer control playback.
 - Enable Keep screen awake specifically in Artwork view, observe supported or unavailable status, then leave the view and verify the wake lock releases. The widget should not imply phone-wide always-on display support.
+
+## v2 provider switching (development candidate)
+
+- On Windows + Chrome + paired Android, install the exact candidate. Verify YouTube video access is off by default, then enable it and accept Chrome's optional permission. Open one ordinary YouTube watch tab with a disposable video and one YouTube Music player. Confirm the phone offers both even if one is paused.
+- Select YouTube and try explicit Play, Pause, Seek, Volume, and optional sleep pause. Verify only that video changes and that queue/library/Resume controls are not represented as supported by YouTube. Switch player back to YouTube Music and verify the original disposable queue can still be browsed and controlled.
+- During a watch-page transition or an advertisement, confirm the ordinary YouTube adapter refuses stale/mismatched video identity instead of acting on the replacement. Revoking optional website access or disabling the option must stop capture and return the remaining YouTube Music source.
+- Record the exact Chrome, PhoneBox Agent, paired Android and candidate versions. Do not claim Spotify, Apple Music, SoundCloud or local desktop-player support from these checks.

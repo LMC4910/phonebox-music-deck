@@ -1,0 +1,21 @@
+# Provider adapter evaluation (v2 candidate)
+
+The shared content adapter contract is `capture()`, `perform(revision-bound numeric token)`, and `localAction()`. A provider may additionally implement `sleepPause`, `searchCatalog`, or `restorePosition`. Each publishes capabilities from capture; the worker selects one source, rejects stale requests, and never routes a command to a different source merely because it is playing. Unsupported controls are not advertised. The native bridge still uses the existing local PhoneBox channel; no new port or credential store is introduced.
+
+## Implemented candidates
+
+- **YouTube Music:** existing DOM/player adapter, same queue, discovery, recovery and account-control behavior. The common factory now selects it explicitly by origin. All earlier fixtures must remain green.
+- **YouTube web:** an opt-in second provider for current `www.youtube.com/watch` tabs. Chrome grants the optional website permission from the desktop popup. The adapter compares the actual active player's video identity with the watch URL, refuses ads or ambiguous video elements, and offers explicit play/pause, seek, volume, refresh and same-video sleep pause. It intentionally offers no queue editing, library control, global desktop media keys, or background YouTube video launch. A shared chooser shows both providers even if one is paused. An explicit Switch player action reopens the chooser. This is a development candidate requiring actual paired-device testing.
+
+## Other options evaluated
+
+| Candidate | Integration option | Decision |
+| --- | --- | --- |
+| Spotify | [Web API player control](https://developer.spotify.com/personal/documentation/web-api/reference/start-a-users-playback) needs OAuth, playback scopes and Premium for those endpoints. A Windows desktop session adapter could avoid OAuth for supported basic commands, but needs exact-session verification. | Defer OAuth, account storage and Premium requirement. A future explicitly scoped desktop adapter may be appropriate. |
+| Apple Music Web | [MusicKit](https://developer.apple.com/musickit/) supports a developer-authorized web player and Apple Music account authorization/subscription checks. It is not a drop-in remote-control API for a different signed-in browser tab. | Defer account/developer-token infrastructure. Consider a bounded existing-player adapter after a real compatibility study. |
+| SoundCloud | [SoundCloud API guide](https://developers.soundcloud.com/docs/api/) covers app registration, OAuth and embedding/streaming through a client player. This adds a separate app/account credential lifecycle. | Defer new credential infrastructure; evaluate existing visible web controls separately if requested. |
+| Local desktop players | Microsoft's [GlobalSystemMediaTransportControlsSessionManager](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager) exposes sessions from participating Windows apps and [per-session controls](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession). PhoneBox [0.13.0 media endpoint](https://github.com/ersinkoc/phonebox/blob/v0.13.0/agent/PhoneBox.Agent/Program.cs) controls its effective current session; the POST does not accept Music Deck's exact expected session identity. | Do not forward global media keys or assume the current session is still the requested one. A separate exact-session native adapter is a viable future candidate, but adds platform-specific packaging and testing. |
+
+Chrome's [optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions) and [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting) APIs allow YouTube to be enabled without widening required installation permissions. The optional access is requested only by a real desktop popup interaction. Chrome's permission warning may cover the full YouTube website; Music Deck only attaches the adapter to watch pages.
+
+The v2 milestone requests evaluation of candidate providers, not parity with or support for every listed service. The two implemented browser adapters must pass CI and a real Windows + paired Android switching test before claiming validated support.

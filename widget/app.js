@@ -152,7 +152,7 @@
       else if(slider(op)||pending.op!==op)waiting.set(op,{arg,track:trackKey(),until:Date.now()+4000});
       paint();return;
     }
-    const replay=op===OP.PLAYER&&arg>=30;
+    const replay=op===OP.PLAYER&&arg>=30&&arg<=41;
     const token=pack(wake?MusicProtocol.version():replay?state.recentRev:state.rev,op,arg);
     if(token===null)return;
     pending={token,op,arg,start:Date.now(),until:Date.now()+(wake||replay?16500:9000)};
@@ -296,7 +296,7 @@
     if(state.queuePage!==oldPage||state.queueOffset!==oldOffset){
       $('items').scrollTop=0;$('search').value='';
     }
-    if(pending&&pending.op!==OP.RESUME&&!(pending.op===OP.PLAYER&&pending.arg>=30)&&!available())failed('Player disconnected. Try again after reconnecting.','player_disconnected');
+    if(pending&&pending.op!==OP.RESUME&&!(pending.op===OP.PLAYER&&pending.arg>=30&&pending.arg<=41)&&!available())failed('Player disconnected. Try again after reconnecting.','player_disconnected');
     if(pending&&state.ack?.token===pending.token){
       const {status,detail}=state.ack;
       if(status!=='ok')failed(detail||'The PC did not apply the change.','command_rejected');
@@ -454,7 +454,7 @@
     wasFresh=fresh();
     const valid=fresh()&&state.state!=='offline', cap=state.cap??{}, live=available(), mode=valid?state.state:'offline';
     if(!valid){seekEngaged=false;volumeEngaged=false;}
-    if(pending?.op===OP.PLAYER&&pending.arg>=30){
+    if(pending?.op===OP.PLAYER&&pending.arg>=30&&pending.arg<=41){
       if(Date.now()>pending.until)failed('Recent song playback was not confirmed. Check the desktop player.','reply_timeout');
       else message('Opening recent song…');
     }else if(pending&&pending.op===OP.RESUME){
@@ -481,6 +481,7 @@
       const op=operations[id], busy=pending?.op===op||waiting.has(op);
       $(id).disabled=!live||!cap[controls[id]]||!!searchJob||(busy&&!slider(op));
       $(id).setAttribute('aria-busy',busy?'true':'false');
+      if(['shuffle','repeat','prev','next'].includes(id))$(id).hidden=state.provider==='YouTube'&&!cap[controls[id]];
     }
     if(retryStart()){
       playText='Retry playback';
@@ -516,6 +517,7 @@
     lyrics.setAttribute('aria-pressed',String(live&&state.lyricsOpen===true));
     $('lyricLine').hidden=!live||state.lyricsOpen!==true||cap.lyrics!==true;
     $('lyricLine').textContent=live&&state.lyricsOpen===true&&typeof state.lyricLine==='string'&&state.lyricLine?state.lyricLine:'No synchronized line available.';
+    const switcher=$('switchProvider');switcher.hidden=!live||cap.switchProvider!==true;switcher.disabled=blocked||switcher.hidden;
     const radio=$('radioTrack');
     radio.hidden=!live||cap.radio!==true;radio.disabled=blocked||radio.hidden;
     if(radioRevision!==null&&(!live||cap.radio!==true||radioRevision!==state.rev)){
@@ -549,7 +551,7 @@
       starting:'Waiting for the player…',
       'multiple-sources':choices.length?'Select the player to control. Other players will keep playing.':'Close extra YouTube Music tabs.',
       waiting:canStart()?'Resume uses the current YouTube Music session.':'Play a track in the YouTube Music PWA.',
-      'queue-unavailable':'Open Up next in the PWA. If it is open already, this layout may not be supported.'
+      'queue-unavailable':state.provider==='YouTube'?'YouTube video playback; queue controls unavailable.':'Open Up next in the PWA. If it is open already, this layout may not be supported.'
     };
     const loadedCount=rows.length+' loaded '+(rows.length===1?'track':'tracks');
     $('qCaption').textContent=(valid&&state.notice)||captions[mode]||loadedCount+(state.partial?' · more may load on PC':'');
@@ -595,6 +597,7 @@
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
   $('likeTrack').onclick=()=>{if(state.cap?.like===true)issue(OP.REFRESH,state.liked===true?10:9);};
+  $('switchProvider').onclick=()=>{if(state.cap?.switchProvider===true)issue(OP.PLAYER,42);};
   $('lyricsTrack').onclick=()=>{if(state.cap?.lyrics===true)issue(OP.PLAYER,state.lyricsOpen===true?29:28);};
   $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){radioRevision=state.rev;$('radioDialog').showModal();}};
   $('radioCancel').onclick=()=>{radioRevision=null;$('radioDialog').close();};

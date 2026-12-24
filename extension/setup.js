@@ -48,9 +48,9 @@
     const answer=await chrome.runtime.sendMessage({type:'reload'}).catch(()=>null);
     if(!answer?.pending&&chrome.runtime?.id)chrome.runtime.reload();
   });
-  const launch=document.querySelector('#launch'),profile=document.querySelector('#profile'),restorePosition=document.querySelector('#restorePosition'),recentHistory=document.querySelector('#recentHistory');
-  const config = await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','recentHistory']);
-  launch.checked=config.launch!==false;profile.value=config.profile||'';restorePosition.checked=config.restorePosition===true;if(recentHistory)recentHistory.checked=config.recentHistory===true;
+  const launch=document.querySelector('#launch'),profile=document.querySelector('#profile'),restorePosition=document.querySelector('#restorePosition'),recentHistory=document.querySelector('#recentHistory'),youtubeWeb=document.querySelector('#youtubeWeb');
+  const config = await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','recentHistory','youtubeWeb']);
+  launch.checked=config.launch!==false;profile.value=config.profile||'';restorePosition.checked=config.restorePosition===true;if(recentHistory)recentHistory.checked=config.recentHistory===true;if(youtubeWeb)youtubeWeb.checked=config.youtubeWeb===true;
   enabled.checked = config.enabled === true;
   port.value = config.port ?? 8765;
   if (config.enabled !== false) paint((await chrome.storage.session.get('bridgeStatus')).bridgeStatus||'Waiting for the desktop bridge…');
@@ -108,6 +108,13 @@
     if (area === 'local' && changes.port && !dirty) port.value = changes.port.newValue;
     if (area === 'session' && config.enabled!==false) paint(changes.bridgeStatus?.newValue);
   });
+  youtubeWeb?.addEventListener('change',async()=>{
+    if(!youtubeWeb.checked)return;
+    try{
+      const allowed=await chrome.permissions.request({origins:['https://www.youtube.com/*']});
+      if(!allowed){youtubeWeb.checked=false;paint('YouTube video access was not granted.');}
+    }catch{youtubeWeb.checked=false;paint('YouTube video access unavailable.');}
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if(saving||checking)return;
@@ -116,10 +123,11 @@
     const requested=enabled.checked;
     dirty=false;
     try {
-      const r = await chrome.runtime.sendMessage({type:'configure', enabled:enabled.checked, port:port.valueAsNumber,launch:launch.checked,profile:profile.value.trim(),restorePosition:enabled.checked&&launch.checked&&restorePosition.checked,recentHistory:enabled.checked&&recentHistory?.checked===true});
+      const r = await chrome.runtime.sendMessage({type:'configure', enabled:enabled.checked, port:port.valueAsNumber,launch:launch.checked,profile:profile.value.trim(),restorePosition:enabled.checked&&launch.checked&&restorePosition.checked,recentHistory:enabled.checked&&recentHistory?.checked===true,youtubeWeb:enabled.checked&&youtubeWeb?.checked===true});
       if(r.error){dirty=true;paint(r.error,'error');return;}
       config.enabled=requested;
-      if(!requested||!launch.checked)restorePosition.checked=false;if(!requested&&recentHistory)recentHistory.checked=false;
+      if(!requested||!launch.checked)restorePosition.checked=false;if(!requested&&recentHistory)recentHistory.checked=false;if(!requested&&youtubeWeb)youtubeWeb.checked=false;
+      if(!youtubeWeb?.checked&&chrome.permissions?.remove)await chrome.permissions.remove({origins:['https://www.youtube.com/*']}).catch(()=>{});
       paint(r.note || (requested ? ((await chrome.storage.session.get('bridgeStatus')).bridgeStatus || 'Waiting for the desktop bridge…') : 'Sharing disabled.'));
     } catch { dirty=true;paint('Could not save the settings.','error'); }
     finally{saving=false;save.disabled=false;save.textContent=dirty?'Save changes':'Saved';}
