@@ -28,9 +28,9 @@ The extension connects the explicitly selected YouTube Music or optional YouTube
 
 The extension contains its own scripts. GitHub returns release metadata. No executable code is loaded from the release API. For reviewer testing, provide the matching desktop build and [setup instructions](../docs/guide.md#guided-setup-in-v110).
 
-## Unsigned community draft
+## Unsigned community previews
 
-The v2.0.0 candidate is for maintainer testing. Use the exact CI-tested Windows archive and a checksum containing only the attached Windows ZIP. Reserve the proposed tag name `community-v2.0.0` in a GitHub draft (not a public tag/release). Keep the signed `v2.0.0` tag lane untouched. The draft must identify the exact archive-producing commit; after the [paired-device checks](../docs/recovery-qualification.md) pass and the maintainer explicitly approves publication, ensure that commit is on main before publishing. If code changes during qualification, rebuild and retest rather than reusing old assets. Do not mark an unsigned release as latest stable.
+The [v2.0.0 community preview](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v2.0.0) was published on December 24, 2026 after maintainer-reported qualification. For the next community release, use the exact CI-tested Windows archive and a checksum containing only the attached Windows ZIP. Reserve the matching `community-vX.Y.Z` tag name in a GitHub draft (not a public tag/release). Keep the signed `v2.0.0` tag lane untouched. The draft must identify the exact archive-producing commit; after the [paired-device checks](../docs/recovery-qualification.md) pass and the maintainer explicitly approves publication, ensure that commit is on main before publishing. If code changes during qualification, rebuild and retest rather than reusing old assets. Do not mark an unsigned release as latest stable.
 
 ## Desktop signing
 
