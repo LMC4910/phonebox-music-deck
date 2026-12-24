@@ -6,6 +6,7 @@
   const waiting=new Map();
   const imageData=(src,max)=>typeof src==='string'&&src.length<=max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)?src:'';
   const fold=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  let browseExpanded=false;
   let covers=[],radioRevision=null,catalogOpen=false,searchJob=null,catalogNotice="",catalogFingerprint="",recentOpen=false,recentChoice=null,recentFingerprint="";
   const trackKey=()=>state.trackSerial??JSON.stringify([state.track?.title,state.track?.artist]);
   const slider=op=>op===OP.VOLUME||op===OP.SEEK;
@@ -194,8 +195,16 @@
     if(ack.status==='received'&&ack.seq===job.index&&job.index<job.frames.length-1){
       job.index++;sendSearch(job.frames[job.index]);return;
     }
-    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music. Play now may replace the queue.');
+    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Results loaded. Play now may replace the queue.');
     if(ack.status==='cancelled'||ack.status==='error')stopSearch('Search was not confirmed. Check the player on your computer.');
+  }
+  function decorateCatalogAction(control,action,description,template){
+    control.dataset.action=action;control.title=description;
+    const icon=$(template)?.content;
+    if(icon){
+      const text=document.createElement('span');text.textContent=control.textContent;control.textContent='';
+      control.append(icon.cloneNode(true),text);
+    }
   }
   function paintCatalog(){
     const can=available()&&state.cap?.catalogSearch===true;
@@ -205,8 +214,8 @@
     const libraryAvailable=available()&&library.some(id=>state.cap?.[id]===true);
     const visible=can||libraryAvailable||results.length>0||catalogOpen&&available();
     $('catalogToggle').hidden=!visible;
-    $('catalogToggle').textContent=catalogOpen?'Queue':'Catalog';
-    $('catalogToggle').disabled=!!searchJob;
+    $('catalogToggle').textContent='Catalog';
+    $('catalogToggle').disabled=!!pending||!!searchJob;
     $('catalogToggle').setAttribute('aria-pressed',String(catalogOpen));
     const open=catalogOpen&&available();
     $('catalogForm').hidden=!open||!can&&!searchJob;
@@ -214,13 +223,13 @@
     for(const id of library){$(id).hidden=state.cap?.[id]!==true;$(id).disabled=!!pending||!!searchJob||!available();}
     $('catalogResults').hidden=!open;
     $('catalogMessage').hidden=!open;
-    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer. Play now may replace the queue.':'Search the catalog, not just the loaded queue.');
+    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Play now may replace the queue.':'Search the catalog, not just the loaded queue.');
     $('catalogSubmit').disabled=!can||!!pending||!!searchJob;
     $('catalogQuery').disabled=!!searchJob;
     $('catalogCancel').hidden=!searchJob;
     $('items').hidden=open;
     if(!open)return;
-    $('qTitle').textContent='Catalog';$('qCaption').textContent='Search YouTube Music on your computer';
+    $('qTitle').textContent='Catalog';$('qCaption').textContent=results.length?results.length+' loaded '+(results.length===1?'result':'results'):'Search YouTube Music';
     $('pager').hidden=true;$('filter').hidden=true;$('qHint').hidden=true;
     const rows=searchJob?[]:results;
     const key=JSON.stringify([state.rev,rows,!!pending,!!searchJob]);
@@ -228,29 +237,36 @@
     catalogFingerprint=key;
     $('catalogResults').replaceChildren(...rows.map((row,index)=>{
       const line=document.createElement('li'),label=document.createElement('span'),artist=document.createElement('span');
-      label.className='label';label.textContent=row.title;
+      const title=document.createElement('span');title.className='catalog-title';title.textContent=row.title;
+      label.className='label';label.append(title);
       artist.className='subtitle';artist.textContent=typeof row.artist==='string'?row.artist:'';
       const collection=row.kind==='playlist'||row.kind==='album';
       label.append(artist);
       if(!collection&&!row.add){
-        const hint=document.createElement('span');hint.className='subtitle';
+        const hint=document.createElement('span');hint.className='catalog-hint';
         hint.textContent=row.addUnavailable==='queue'?'Queue not verified. Start a track and open Up next on your PC.':
           row.addUnavailable==='menu'?'Queue menu unavailable in this result.':'Add to queue unavailable.';
         label.append(hint);
       }
-      line.append(label,button('catalog-add',collection?'Open':'Add to queue',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
+      const add=button('catalog-add',collection?'Open':'Add',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
         if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(collection?OP.PLAYER:OP.REFRESH,16+index);
-      },!!pending||(collection?!row.open:!row.add)));
-      if(!collection)line.append(button('catalog-add','Play now','Play '+row.title+' now (may replace queue)',()=>{
-        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.SELECT,30+index);
-      },!!pending||row.play!==true));
+      },!!pending||(collection?!row.open:!row.add));
+      if(!collection)decorateCatalogAction(add,'add','Add to queue','catalogAddIcon');
+      line.append(label,add);
+      if(!collection){
+        const play=button('catalog-add','Play','Play '+row.title+' now (may replace queue)',()=>{
+          if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.SELECT,30+index);
+        },!!pending||row.play!==true);
+        decorateCatalogAction(play,'play','Play now (may replace queue)','catalogPlayIcon');
+        line.append(play);
+      }
       return line;
     }));
   }
   function paintRecent(){
     const can=available()&&state.cap?.recent===true&&Number.isInteger(state.recentRev);
     $('recentToggle').hidden=!can;$('recentToggle').disabled=!!pending||!!searchJob;
-    $('recentToggle').textContent=recentOpen?'Queue':'Recent';
+    $('recentToggle').textContent='Recent';
     $('recentToggle').setAttribute('aria-pressed',String(recentOpen&&can));
     const open=recentOpen&&can;
     $('recentResults').hidden=!open;
@@ -265,7 +281,7 @@
     if(key===recentFingerprint)return;recentFingerprint=key;
     $('recentResults').replaceChildren(...rows.map((row,index)=>{
       const li=document.createElement('li'),label=document.createElement('span'),artist=document.createElement('span');
-      label.className='label';label.textContent=row.title;artist.className='subtitle';artist.textContent=row.artist||'';
+      const title=document.createElement('span');title.className='catalog-title';title.textContent=row.title;label.className='label';label.append(title);artist.className='subtitle';artist.textContent=row.artist||'';
       label.append(artist);li.append(label,button('catalog-add','Replay','Replay '+row.title,()=>{
         if(available()&&!pending&&state.cap?.recent===true&&state.recentRev===rev){
           recentChoice={rev,index};$('recentWarning').textContent='Open '+row.title+' in the current desktop player? This may replace the current queue.';
@@ -453,10 +469,32 @@
     panel.hidden=!can;
     const seconds=can&&Number.isFinite(state.sleepDeadline)?Math.max(0,Math.ceil((state.sleepDeadline-state.observedAt-Math.max(0,Date.now()-receivedAt))/1000)):0;
     $('sleepRemaining').textContent=seconds>0?clock(seconds):'';
+    $('optionsCountdown').textContent=seconds>0?clock(seconds):'';
+    $('optionsCountdown').hidden=seconds===0;
+    $('browseTimer').textContent=seconds>0?clock(seconds):'';
+    $('browseTimer').hidden=seconds===0;
+    $('trackOptions').setAttribute('aria-label',seconds>0?'More playback options, sleep timer '+clock(seconds):'More playback options');
     $('sleepCancel').hidden=seconds===0;
     $('sleepSet').disabled=!can||!!pending;
     $('sleepCancel').disabled=!can||!!pending;
     $('sleepPreset').disabled=!can||!!pending;
+  }
+  function paintNavigation(){
+    const queue=$('queueToggle'),catalog=$('catalogToggle'),recent=$('recentToggle');
+    const catalogShown=!catalog.hidden&&catalogOpen&&available();
+    const recentShown=!recent.hidden&&recentOpen&&available();
+    $('queueNav').hidden=catalog.hidden&&recent.hidden;
+    queue.disabled=!!searchJob||!!pending;
+    queue.setAttribute('aria-pressed',String(!catalogShown&&!recentShown));
+    const root=$('deckRoot'),view=catalogShown?'catalog':recentShown?'recent':'queue';
+    if(root.dataset.view!==view)browseExpanded=false;
+    root.dataset.view=view;
+    root.dataset.browseExpanded=String(browseExpanded);
+    const expand=$('browseExpand');expand.hidden=view==='queue';
+    expand.setAttribute('aria-expanded',String(browseExpanded));
+    expand.setAttribute('aria-label',browseExpanded?'Collapse playback controls':'Expand playback controls');
+    $('browseExpandLabel').textContent=browseExpanded?'Less':'Controls';
+    if(view==='queue')$('items').hidden=false;
   }
   let wasFresh=false;
   function paint(){
@@ -535,6 +573,8 @@
       radioRevision=null;$('radioDialog').close?.();
     }
     paintSleep();
+    const options=$('trackOptions');options.hidden=radio.hidden&&switcher.hidden&&$('sleepTimer').hidden;options.disabled=blocked;
+    if(options.hidden&&$('optionsDialog').open)$('optionsDialog').close?.();
     progress(valid);
     $('duration').textContent=clock(valid?state.duration:0);
     if(!volumeEngaged&&pending?.op!==OP.VOLUME&&!waiting.has(OP.VOLUME))$('volume').value=String(valid?Number(state.volume)||0:0);
@@ -573,14 +613,16 @@
     }
     $('qCaption').dataset.count=$('qCaption').textContent===loadedCount?'yes':'no';
     rowsPaint(rows,blocked,editable?'up-next':'loaded',query);
-    paintCatalog();paintRecent();
+    paintCatalog();paintRecent();paintNavigation();
     if(!lastNotice)message(api?'':'Open this widget in PhoneBox.');
     else if(!pending&&lastNotice==='Sending to your PC…')message('',isError);
   }
   for(const [id,arg] of Object.entries({libraryHome:28,libraryLiked:29,libraryPlaylists:30,libraryAlbums:31}))
     $(id).onclick=()=>{if(state.cap?.[id]===true)issue(OP.REFRESH,arg);};
-  $('catalogToggle').onclick=()=>{if(!searchJob){recentOpen=false;catalogOpen=!catalogOpen;catalogNotice='';paint();}};
-  $('recentToggle').onclick=()=>{if(!searchJob&&!pending){catalogOpen=false;recentOpen=!recentOpen;paint();}};
+  $('browseExpand').onclick=()=>{browseExpanded=!browseExpanded;paintNavigation();};
+  $('queueToggle').onclick=()=>{if(!searchJob&&!pending){recentOpen=false;catalogOpen=false;paint();}};
+  $('catalogToggle').onclick=()=>{if(!searchJob&&!pending){recentOpen=false;catalogOpen=true;catalogNotice='';paint();}};
+  $('recentToggle').onclick=()=>{if(!searchJob&&!pending){catalogOpen=false;recentOpen=true;paint();}};
   $('recentCancel').onclick=()=>{recentChoice=null;$('recentDialog').close();};
   $('recentConfirm').onclick=()=>{
     const choice=recentChoice;recentChoice=null;$('recentDialog').close();
@@ -608,9 +650,11 @@
   $('repeat').onclick=()=>issue(OP.REPEAT);
   $('refresh').onclick=()=>issue(OP.REFRESH);
   $('likeTrack').onclick=()=>{if(state.cap?.like===true)issue(OP.REFRESH,state.liked===true?10:9);};
-  $('switchProvider').onclick=()=>{if(state.cap?.switchProvider===true)issue(OP.PLAYER,42);};
+  $('trackOptions').onclick=()=>{if(available()&&!pending&&!searchJob)$('optionsDialog').showModal();};
+  $('optionsClose').onclick=()=>$('optionsDialog').close();
+  $('switchProvider').onclick=()=>{if(state.cap?.switchProvider===true&&!pending){$('optionsDialog').close?.();issue(OP.PLAYER,42);}};
   $('lyricsTrack').onclick=()=>{if(state.cap?.lyrics===true)issue(OP.PLAYER,state.lyricsOpen===true?29:28);};
-  $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){radioRevision=state.rev;$('radioDialog').showModal();}};
+  $('radioTrack').onclick=()=>{if(available()&&state.cap?.radio===true&&!pending){$('optionsDialog').close?.();radioRevision=state.rev;$('radioDialog').showModal();}};
   $('radioCancel').onclick=()=>{radioRevision=null;$('radioDialog').close();};
   $('radioConfirm').onclick=()=>{
     const valid=radioRevision===state.rev&&available()&&state.cap?.radio===true&&!pending;
