@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PhoneBox Music Deck",
-  "version": "1.1.0",
-  "description": "Control YouTube Music playback and your queue from a paired PhoneBox screen. Requires the Music Deck desktop bridge.",
+  "version": "2.0.0",
+  "description": "Control YouTube Music and optional YouTube videos from a paired PhoneBox screen. Requires the Music Deck desktop bridge.",
   "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"},
   "permissions": ["storage", "nativeMessaging", "scripting", "alarms"],
   "optional_host_permissions": ["https://www.youtube.com/*"],
