@@ -542,7 +542,7 @@ test('radio starts only an explicit same-video destination and confirms a change
   assert.equal(fx.rows.length,3);
 });
 test('catalog search waits for real new result nodes and adds only by video identity',async()=>{
-  const {p,doc,fx,queue,doit}=duplicates();
+  const {p,doc,fx,queue,doit,playback,video}=duplicates();
   const items=fx.rows.map(row=>({...row.data,title:{simpleText:row.name}}));
   queue.queue={store:{store:{getState:()=>({queue:{items}})}}};
   let openMenu=false,target='catalog0001',submitted=0;
@@ -551,13 +551,16 @@ test('catalog search waits for real new result nodes and adds only by video iden
   const submit={...visible,click(){submitted++;doc.location.pathname='/search';doc.location.search='?q='+encodeURIComponent(input.value);}};
   const searchbox={querySelectorAll:s=>s==='input'?[input]:s==='button[aria-label="Search"]'?[submit]:[]};
   function result(id,title){
-    const a={...visible,textContent:title,getAttribute:k=>k==='href'?'/watch?v='+id:null};
-    const menu={...visible,click(){openMenu=true;target=id;}};
-    return {...visible,querySelectorAll:s=>s==='a[href]'?[a]:s==='ytmusic-menu-renderer button'?[menu]:[],querySelector:s=>s.includes('subtitle')?{textContent:'Artist'}:null};
+    const a={...visible,textContent:title,getAttribute:k=>k==='href'?'/watch?v='+id:null,click(){
+      playback.video_id=id;video.paused=false;doc.location.pathname='/watch';doc.location.search='?v='+id;
+      items.splice(0,items.length,{videoId:id,title:{simpleText:title},selected:true});
+    }};
+    const menu={...visible,checkVisibility:()=>false,getClientRects:()=>[],click(){openMenu=true;target=id;}}; // opacity:0 until row hover
+    return {...visible,querySelectorAll:s=>s==='a[href]'?[a]:s.startsWith('ytmusic-menu-renderer button')?[menu]:[],querySelector:s=>s.includes('subtitle')?{textContent:'Artist'}:null};
   }
   const old=result('catalog0000','Old result'),fresh=result('catalog0001','Actual result');
   let results=[old];
-  const searchpage={querySelectorAll:()=>results};
+  const searchpage={querySelectorAll:()=>openMenu?[]:results}; // popup can temporarily hide the result list
   const prior=doc.querySelector;
   doc.querySelector=s=>s==='ytmusic-search-box'?searchbox:s==='ytmusic-search-page'?searchpage:prior(s);
   doc.querySelectorAll=s=>openMenu&&s.includes('menu-service-item-renderer')?[action]:[];
@@ -577,6 +580,12 @@ test('catalog search waits for real new result nodes and adds only by video iden
   assert.equal(items.length,4);
   const added=await doit(OP.REFRESH,16);assert.equal(added.ack.status,'ok');assert.equal(items.length,5);
   assert.equal(items.at(-1).videoId,'catalog0001');
+  const play=p.capture();
+  assert.equal(play.catalog[0].play,true);
+  assert.equal((await p.perform(P.pack(beginning.rev,OP.SELECT,30))).ack.status,'error');
+  assert.equal(video.paused,true);
+  assert.equal((await doit(OP.SELECT,30)).ack.status,'ok');
+  assert.equal(playback.video_id,'catalog0001');assert.equal(video.paused,false);
 });
 test('library links and collection entries are exact same-origin navigation, not arbitrary URLs',async()=>{
   const {p,doc,doit}=duplicates();
