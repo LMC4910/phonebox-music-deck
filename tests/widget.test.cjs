@@ -277,6 +277,29 @@ test('sleep timer is capability-gated, displays desktop deadline and sends only 
   assert.equal(w.nodes.sleepRemaining.textContent,'30:00');
   now+=5000;w.listeners.tick();assert.equal(w.nodes.sleepRemaining.textContent,'29:55');
   w.nodes.sleepCancel.click();assert.equal(w.calls.at(-1)[1],pack(20,OP.REFRESH,1));
-  assert.equal(pack(20,OP.REFRESH,9),null);
+  assert.equal(pack(20,OP.REFRESH,12),null);
   now+=36000;w.listeners.tick();assert.equal(w.nodes.sleepTimer.hidden,true);
+});
+test('current-track like button is capability-gated and sends explicit desired state',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  let s={schema:2,state:'ready',rev:11,observedAt:Date.now(),cap:{play:true},rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:s}});
+  push();assert.equal(w.nodes.likeTrack.hidden,true);
+  s.cap.like=true;s.liked=false;push();assert.equal(w.nodes.likeTrack.hidden,false);
+  w.nodes.likeTrack.click();assert.equal(w.calls.at(-1)[1],pack(11,OP.REFRESH,9));
+  assert.equal(w.nodes.likeTrack.disabled,true);
+  s={...s,rev:12,liked:true,ack:{token:pack(11,OP.REFRESH,9),status:'ok'}};push();
+  assert.equal(w.nodes.likeTrack.textContent,'Unlike song');
+  w.nodes.likeTrack.click();assert.equal(w.calls.at(-1)[1],pack(12,OP.REFRESH,10));
+});
+test('starting radio requires confirmation tied to the displayed revision',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  const dialog=w.ctx.document.getElementById("radioDialog");dialog.showModal=()=>{};dialog.close=()=>{};
+  let s={schema:2,state:'ready',rev:11,observedAt:Date.now(),cap:{radio:true},rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:s}});push();
+  w.nodes.radioTrack.click();assert.equal(w.calls.length,0);
+  s.rev++;push();w.nodes.radioConfirm.click();assert.equal(w.calls.length,0);
+  w.nodes.radioTrack.click();w.nodes.radioCancel.click();w.nodes.radioConfirm.click();assert.equal(w.calls.length,0);
+  w.nodes.radioTrack.click();w.nodes.radioConfirm.click();
+  assert.deepEqual(w.calls,[['musicdeckcmd',pack(12,OP.REFRESH,11)]]);
 });

@@ -327,7 +327,7 @@ async function discover(tabs){
 }
 async function publish(sample,port,tabId){
   const op=MusicProtocol.unpack(sample.ack?.token)?.op;
-  if(op===MusicProtocol.OP.PLAYER||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0))
+  if(op===MusicProtocol.OP.PLAYER||op===MusicProtocol.OP.RESUME||(op===MusicProtocol.OP.REFRESH&&MusicProtocol.unpack(sample.ack?.token).arg>0&&MusicProtocol.unpack(sample.ack?.token).arg<=8))
     controllerAck={ack:sample.ack,until:Date.now()+17000};
   MusicArtwork.fillMissing(tabId,sample);
   if(activeTrace)activeTrace.step='publish';
@@ -367,7 +367,7 @@ async function dispatch(token,target,sent=Date.now()){
     return;
   }
   if(!Number.isInteger(target.tabId)||(live.length>1&&current?.id!==target.tabId))return trace('discard','ambiguous_player',token);
-  if(cmd.op===MusicProtocol.OP.REFRESH&&cmd.arg>0){
+  if(cmd.op===MusicProtocol.OP.REFRESH&&cmd.arg>0&&cmd.arg<=8){
     const fresh=current||await discover(live),sample=fresh?.sample;
     if(!chrome.alarms||fresh?.id!==target.tabId||sample?.rev!==cmd.rev||sample.cap?.play!==true)
       return trace('discard','stale_player',token);

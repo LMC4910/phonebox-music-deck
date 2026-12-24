@@ -51,3 +51,10 @@ On Windows + paired Android, with current candidate installed and a disposable p
 - Switch the controlled player, close the tab, turn off Music Deck controls, or change the profile before expiry. Verify no different player pauses. If the PC wakes more than 30 seconds after the deadline, no deferred pause is attempted.
 - Verify a Chrome worker suspension preserves the timer in the same browser session, while closing Chrome clears it. No track or artist is saved for this feature.
 - Verify an older bridge/widget combination never advertises the timer as available.
+
+## v1.3 current-track like and radio (development candidate)
+
+- With a disposable song not already liked, tap **Like song**, check the desktop's like state, then tap **Unlike song** and verify the original state is restored. Repeat after changing songs on the computer before sending a stale command. No other track should be changed.
+- Use two queue entries with the same displayed title but different video identities; verify that the stale action does not change the replacement song.
+- Confirm the **Start radio** warning; cancel once and verify the queue is unchanged. Confirm with a disposable queue and verify the desktop shows the same seed's new radio queue. If the destination or layout is not recognized, the app must report unsupported/unconfirmed rather than taking another menu action.
+- Check phone controls hide on unsupported/ambiguous captures and that no video identifier or liked-song history is added to the redacted logs. These fixtures are not evidence that every real YouTube Music layout supports the feature.

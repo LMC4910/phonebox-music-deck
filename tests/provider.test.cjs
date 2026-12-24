@@ -495,3 +495,48 @@ test('exact restore seeks seconds in the already paused queue entry, never a sub
   fx.rows[0].data.playlistSetVideoId='entry1';
   assert.equal(p.capture().recoveryIdentity,null);
 });
+test('like and unlike are explicit idempotent changes only for the identified current video',async()=>{
+  const {p,doc,fx,playback,doit}=duplicates();
+  let likeStatus='INDIFFERENT',clicks=0,ambiguous=false,deny=false;
+  const button={isConnected:true,getClientRects:()=>[1],getAttribute:k=>k==='aria-pressed'?String(likeStatus==='LIKE'):k==='aria-label'?(likeStatus==='LIKE'?'Unlike':'Like'):null,
+    click(){clicks++;if(!deny)likeStatus=likeStatus==='LIKE'?'INDIFFERENT':'LIKE';}};
+  const root={getAttribute:k=>k==='like-status'?likeStatus:null,querySelectorAll:()=>ambiguous?[button,{...button}]:[button]};
+  const bar=doc.querySelector('ytmusic-player-bar'),previous=bar.querySelector;
+  bar.querySelector=s=>s==='ytmusic-like-button-renderer'?root:previous(s);
+  const first=p.capture();assert.equal(first.cap.like,true);assert.equal(first.liked,false);
+  assert.equal((await doit(OP.REFRESH,9)).ack.status,'ok');assert.equal(p.capture().liked,true);
+  assert.equal((await doit(OP.REFRESH,9)).ack.status,'ok');assert.equal(clicks,1);
+  assert.equal((await doit(OP.REFRESH,10)).ack.status,'ok');assert.equal(p.capture().liked,false);
+  assert.equal((await doit(OP.REFRESH,10)).ack.status,'ok');assert.equal(clicks,2);
+  const stale=p.capture().rev;
+  playback.video_id=fx.rows[0].data.videoId;
+  assert.equal((await p.perform(P.pack(stale,OP.REFRESH,9))).ack.status,'error');assert.equal(clicks,2);
+  ambiguous=true;assert.equal(p.capture().cap.like,false);
+  assert.equal((await doit(OP.REFRESH,9)).ack.status,'error');assert.equal(clicks,2);
+  ambiguous=false;deny=true;
+  assert.equal((await doit(OP.REFRESH,9)).ack.status,'error');assert.equal(clicks,3);
+  assert.equal(p.capture().liked,false);
+});
+test('radio starts only an explicit same-video destination and confirms a changed queue',async()=>{
+  const {p,doc,fx,playback,doit}=duplicates(),video=playback.video_id;
+  let opened=false,target=video,clicks=0,changes=true;
+  const visible={isConnected:true,getClientRects:()=>[1],getAttribute:()=>null};
+  const menu={...visible,click(){opened=true;}};
+  const link={...visible,getAttribute:key=>key==='href'?'/watch?v='+target+'&list=RDAMVM'+target:null,click(){
+    clicks++;
+    if(changes){doc.location.search='?v='+target+'&list=RDAMVM'+target;fx.rows.pop();}
+    opened=false;
+  }};
+  const item={...visible,textContent:'Start radio',querySelector:()=>link};
+  const bar=doc.querySelector('ytmusic-player-bar');
+  bar.querySelectorAll=s=>s==='ytmusic-menu-renderer button'?[menu]:[];
+  doc.querySelectorAll=s=>opened&&s.includes('navigation-item-renderer')?[item]:[];
+  assert.equal(p.capture().cap.radio,true);
+  target='abcdefghij0';
+  assert.equal((await doit(OP.REFRESH,11)).ack.status,'error');assert.equal(clicks,0);
+  opened=false;target=video;changes=false;
+  assert.equal((await doit(OP.REFRESH,11)).ack.status,'error');assert.equal(clicks,1);
+  opened=false;changes=true;
+  assert.equal((await doit(OP.REFRESH,11)).ack.status,'ok');assert.equal(clicks,2);
+  assert.equal(fx.rows.length,3);
+});

@@ -6,7 +6,7 @@ globalThis.MusicProtocol = (() => {
   function pack(rev, op, arg=0) {
     if (!Number.isInteger(rev) || rev < 1 || rev > MAX_REV || !Number.isInteger(op) || op < 1 || op > 15
         || (op===OP.PLAY_NEXT&&(arg<1||arg>=MAX_ROWS))
-        || (op===OP.REFRESH&&arg>8) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
+        || (op===OP.REFRESH&&arg>11) || (op===OP.PLAYER&&arg>=16) || (op===OP.RESUME&&arg!==0)
         || !Number.isInteger(arg) || arg < 0 || arg >= SLOT) return null;
     return rev*STRIDE + op*SLOT + arg;
   }

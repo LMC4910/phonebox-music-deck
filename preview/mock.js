@@ -66,6 +66,7 @@ window.IS_MUSIC_DEMO=true;
     entries.push(...Array.from({length:34},(_,i)=>({...entries[i%6],title:entries[i%6].title+' · '+(i+7),autoplay:true})));
   }
   let page=0,sleepDeadline=0;
+  const liked=new Set();
   const actual=i=>pos+i+(i?page*29:0);
   let pos=0, position=44, playing=false,volume=66,repeat=0,shuffle=false,rev=87654,ack=null,last=Date.now();
   const listeners=new Set();
@@ -77,8 +78,8 @@ window.IS_MUSIC_DEMO=true;
     const visible=[track(),...entries.slice(actual(1),actual(1)+29)];
     data.push[KEY]={data:{schema:2,rev,state:'ready',queueMode:'up-next',queuePage:page,queueOffset:pos,queueTotal:entries.length,
       track:track(),rows:visible.map((t,i)=>({...t,current:i===0,play:i>0,remove:i>0&&!t.autoplay,move:i>0&&!t.autoplay})),
-      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true},
-      sleepDeadline,provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
+      cap:{play:true,previous:pos>0,next:pos<entries.length-1,seek:true,shuffle:true,repeat:true,volume:true,refresh:true,sleepTimer:true,like:true,radio:true},
+      sleepDeadline,liked:liked.has(track()),provider:'YouTube Music',art:track().large,playback:playing?'playing':'paused',position,duration:track().duration,volume,shuffleOn:shuffle,
       repeatMode:['Repeat off','Repeat all','Repeat one'][repeat],observedAt:Date.now(),ack}};
     listeners.forEach(fn=>fn(data.push));
   };
@@ -118,7 +119,7 @@ window.IS_MUSIC_DEMO=true;
           if(shuffle)entries.splice(pos+1,queued.length,...queued.reverse());
           break;}
         case OP.REPEAT:repeat=(repeat+1)%3;break;
-        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg>=2)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
+        case OP.REFRESH:if(arg===1)sleepDeadline=0;else if(arg===9)liked.add(track());else if(arg===10)liked.delete(track());else if(arg===11){entries=[track(),...seeds.filter(([title])=>title!==track().title).map(([title,artist,album],i)=>({title,artist,album,duration:180+i*19,art:sleeve(i,40),large:sleeve(i,180)}))];pos=0;page=0;}else if(arg>=2&&arg<=8)sleepDeadline=Date.now()+[0,0,5,15,30,45,60,90,120][arg]*60000;break;
         default:ok=false;
       }
     }
