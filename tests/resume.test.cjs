@@ -6,9 +6,9 @@ function tab(id,playback='paused'){
     track:{title:'Song '+id},playback,rows:[{current:true}],cap:{play:true}}};
 }
 async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stalled=false,minimized=false,focused=false,initialPosition=0,backgroundTab=false,
-  interrupted=false,ignored=false,slowLaunch=false,navigating=false,duplicateAfterAttempt=false,duplicateJump=false}={}){
+  interrupted=false,ignored=false,slowLaunch=false,navigating=false,duplicateAfterAttempt=false,duplicateJump=false,remember=false,checkpoint=null,restoreFails=false}={}){
   const commands=[],requests=[],published=[],created=[];
-  const updates=[],injections=[];
+  const updates=[],injections=[],restores=[],savedWrites=[];
   let receive,now=Date.now(),first=true,tick,deckLog=[],waking=false,wakeCaptures=0;
   const port={
     onMessage:{addListener(f){receive=f;}},onDisconnect:{addListener(){}},
@@ -27,6 +27,7 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
       queueMicrotask(()=>receive(result));
     }
   };
+  const local={enabled:true,launch:!disabled,port:8765,restorePosition:remember,resumeCheckpoint:checkpoint?{...checkpoint,savedAt:now-5000}:null};
   const chrome={runtime:{connectNative:()=>port,onMessage:{addListener(){}}},
     scripting:{executeScript:async opts=>{
       injections.push(JSON.parse(JSON.stringify(opts)));
@@ -53,8 +54,8 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
         return {id,state:opts.state};
       }
     },
-    storage:{local:{get:async()=>({enabled:true,launch:!disabled,port:8765,deckLog}),
-      set:async data=>{if(data.deckLog)deckLog=data.deckLog;}},session:{set:async()=>{}}},
+    storage:{local:{get:async()=>({...local,deckLog}),
+      set:async data=>{if(data.deckLog)deckLog=data.deckLog;else {Object.assign(local,data);savedWrites.push(structuredClone(data));}}},session:{set:async()=>{}}},
     tabs:{query:async query=>navigating&&query.status==='loading'?[{pendingUrl:'https://music.youtube.com/'}]:tabs,create:async opts=>{
       created.push(opts);
       const t=tab(10);
@@ -70,6 +71,12 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
           target.sample.trackSerial=first?400:401;
           target.sample.position=first?3:70;
         }
+        if(m.type==='restorePosition'){
+          restores.push(structuredClone(m));
+          if(restoreFails)return false;
+          target.sample.position=local.resumeCheckpoint.position;target.sample.rev++;
+          return true;
+        }
         const sample=structuredClone(target.sample);
         if(m.type==='apply'){
           commands.push({id,token:m.token,resume:m.resume});
@@ -81,7 +88,7 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
           }
           if(!block){
             target.sample.playback=sample.playback='playing';
-            target.sample.position=initialPosition;
+            if(!restores.length)target.sample.position=initialPosition;
           }
           sample.ack={token:m.token,status:block?'error':'ok'};
         }
@@ -89,11 +96,11 @@ async function browser(tabs,{pwa=true,cold=false,disabled=false,block=false,stal
       }}};
   const ctx=vm.createContext({chrome,importScripts(){},Date:class extends Date{static now(){return now;}},setInterval(fn){tick=fn;return 1;},
     clearInterval(){},setTimeout(fn,ms){if(ms===300){now+=ms;queueMicrotask(fn);}},clearTimeout(){}});
-  for(const file of ['protocol','discovery','artwork','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
+  for(const file of ['protocol','discovery','artwork','recovery','worker'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file+'.js','utf8'),ctx);
   await flush();
   const send=token=>receive({event:'command',token,sent:now});
   const wake=()=>{waking=true;send(13*1024+16384);};
-  return {tabs,commands,created,requests,published,updates,injections,send,wake,tick,p:ctx.MusicProtocol,
+  return {tabs,commands,created,requests,published,updates,injections,restores,savedWrites,local,send,wake,tick,p:ctx.MusicProtocol,
     logs:()=>deckLog,latest:()=>published.at(-1),launches:()=>requests.filter(r=>r.op==='launch').length};
 }
 test('extension reload reattaches a previously open player without launching or navigating',async()=>{
@@ -101,7 +108,7 @@ test('extension reload reattaches a previously open player without launching or 
   const b=await browser([player]);
   assert.deepEqual(b.injections,[
     {target:{tabId:11,frameIds:[0]},world:'MAIN',files:['queue-page.js']},
-    {target:{tabId:11,frameIds:[0]},files:['protocol.js','provider.js','content.js']}
+    {target:{tabId:11,frameIds:[0]},files:['protocol.js','recovery.js','provider.js','content.js']}
   ]);
   await b.tick();
   assert.equal(b.latest().state,'ready');
@@ -283,4 +290,61 @@ test('pending or unidentified track clock cannot confirm Resume',async()=>{
     const b=await browser([player]);b.wake();await flush();
     assert.equal(b.latest().ack.status,'error');assert.equal(b.commands.length,0);
   }
+});
+
+const checkpointIdentity={video:'AbCdEfGhI01',entry:'confirmed-entry'};
+const checkpointRecord={...checkpointIdentity,position:47.3,duration:180,profile:''};
+function checkpointPlayer(id=7,overrides={}){
+  const p=tab(id);
+  Object.assign(p.sample,{recoveryIdentity:checkpointIdentity,position:0.4,duration:180,
+    clockSource:'player',localActionAt:0,cap:{play:true,seek:true},...overrides});
+  return p;
+}
+test('opted-in cold Resume restores the exact paused position before playing a newly captured revision',async()=>{
+  const b=await browser([checkpointPlayer()],{cold:true,remember:true,checkpoint:checkpointRecord});
+  await flush();
+  assert.equal(b.restores.length,1);
+  assert.equal(b.commands.length,1);
+  assert.equal(b.p.unpack(b.commands[0].token).rev,b.restores[0].rev+1);
+  assert.equal(b.latest().ack.status,'ok');assert.ok(b.latest().position>47);
+  const outbound=JSON.stringify(b.requests);
+  assert.doesNotMatch(outbound,/recoveryIdentity|resumeCheckpoint|confirmed-entry|AbCdEfGhI01/);
+  assert.equal(b.launches(),0);
+});
+test('ordinary resume and unmatched, ambiguous or already restored players do not seek',async()=>{
+  for(const [players,opts] of [
+    [[checkpointPlayer()],{cold:false,remember:true}],
+    [[checkpointPlayer()],{cold:true,remember:false}],
+    [[checkpointPlayer(7,{recoveryIdentity:{...checkpointIdentity,entry:'other'}})],{cold:true,remember:true}],
+    [[checkpointPlayer(7,{position:33})],{cold:true,remember:true}],
+    [[checkpointPlayer(7,{playback:'playing'})],{cold:true,remember:true}],
+    [[checkpointPlayer(),checkpointPlayer(8)],{cold:true,remember:true}],
+    [[checkpointPlayer(7,{localActionAt:Date.now()})],{cold:true,remember:true}]
+  ]){
+    const b=await browser(players,{checkpoint:checkpointRecord,...opts});
+    if(!opts.cold){b.wake();await flush();}
+    assert.equal(b.restores.length,0);
+    if(!opts.remember)assert.equal(b.local.resumeCheckpoint,null);
+  }
+});
+test('a failed exact seek never claims recovery or applies Play afterwards',async()=>{
+  const b=await browser([checkpointPlayer()],{cold:true,remember:true,checkpoint:checkpointRecord,restoreFails:true});
+  await flush();
+  assert.equal(b.restores.length,1);assert.equal(b.commands.length,0);
+  assert.equal(b.latest().ack.status,'error');
+  assert.match(b.latest().ack.detail,/Saved position could not be confirmed/);
+});
+test('an ordinary opted-in capture saves only the current checkpoint and replaces old entries',async()=>{
+  const p=checkpointPlayer(7,{position:78.2});
+  const b=await browser([p],{remember:true});
+  await flush();
+  assert.deepEqual(Object.keys(b.local.resumeCheckpoint).sort(),['duration','entry','position','profile','savedAt','video']);
+  assert.equal(b.local.resumeCheckpoint.position,78.2);
+  p.sample.recoveryIdentity={...checkpointIdentity,entry:'new-entry'};p.sample.position=20;
+  await b.tick();await flush();
+  assert.equal(b.local.resumeCheckpoint.entry,'new-entry');
+  assert.doesNotMatch(JSON.stringify(b.requests),/new-entry|confirmed-entry/);
+  p.sample.position=0;p.sample.playback='playing';
+  await b.tick();await flush();
+  assert.equal(b.local.resumeCheckpoint,null);
 });

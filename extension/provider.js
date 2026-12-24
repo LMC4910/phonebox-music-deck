@@ -178,7 +178,10 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     const sig=JSON.stringify([locationKey(),title,artist,state,queueMode,page,limit,trackSerial,model?.video,model?.entry,model?.index,model?.autoplayState,selected?.id,source,
       all.map(r=>[r.id,r.modelIndex,r.autoplay,r.current,r.chosen,r.title,r.artist,!!r.play,!!r.handle,enabled(r.menu)]),cap]);
     if(sig!==signature){rev=rev===MAX_REV ? 1 : rev+1;signature=sig;queueRev=rev;}
-    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,
+    // Exact queue entry is an internal checkpoint identity, never a panel field.
+    const recoveryIdentity=model?.order==='player'&&!model.ad&&model.video&&model.entry&&selected?.videoId===model.video&&
+      selected.entryId===model.entry&&all.filter(r=>r.entryId===model.entry).length===1?{video:model.video,entry:model.entry}:null;
+    const payload={schema:2,rev,state,queueMode,cap,provider:'YouTube Music',track:{title,artist,album},localActionAt,recoveryIdentity,
       hidden:doc.visibilityState==='hidden',queueOffset:Math.max(0,currentIndex),queueTotal:all.length,queuePage:page,queueRev,queueOrder:model?.order,
       queueMatched:model?.matched,queueModelTotal:model?.modelTotal,autoplayTotal:model?.autoplayTotal||0,autoplayState:model?.autoplayState,
       queueSource:source||(!model?'no-model':model.ad?'ad':!model.video?'no-video':
@@ -265,6 +268,33 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     send(source,'dragstart');send(target,'dragenter');send(target,'dragover');send(target,'drop');send(source,'dragend');
     return true;
   }
+  function seekTo(s,target){
+    if(s.timing.source==='player'&&s.timing.seek===true){
+      s.root.dispatchEvent(new CustomEvent('music-deck-seek-track',{bubbles:true,detail:JSON.stringify({
+        video:s.activeVideo,entry:s.activeEntry,duration:s.timing.duration,target
+      })}));
+    }else{
+      const offset=Math.max(0,s.video.currentTime-s.timing.position);
+      s.video.currentTime=offset+target;
+    }
+  }
+  async function restorePosition(message,saved,profile){
+    if(busy)return false;
+    busy=true;
+    try{
+      const s=snapshot(),now=Date.now();
+      if(message.rev!==s.payload.rev||message.savedAt!==saved?.savedAt)return false;
+      const target=MusicRecovery.target(saved,s.payload,{profile,now,sent:message.sent,single:true,cold:true});
+      if(target===null)return false;
+      seekTo(s,target);
+      return !!await confirm(()=>{
+        const t=snapshot().payload,id=t.recoveryIdentity;
+        return t.trackSerial===s.payload.trackSerial&&id?.video===saved.video&&id?.entry===saved.entry&&
+          t.localActionAt<=saved.savedAt&&t.playback==='paused'&&t.clockSource!=='pending'&&Math.abs(t.position-target)<1.5;
+      });
+    }catch{return false;}
+    finally{busy=false;rev=rev===MAX_REV?1:rev+1;}
+  }
   async function perform(token,resuming=false) {
     if(busy)return null;
     busy=true;
@@ -318,14 +348,7 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
         case OP.SEEK:{
           if(!s.payload.cap.seek||arg>100)throw Error('Seeking unavailable.');
           const target=s.timing.duration*(arg/100);
-          if(s.timing.source==='player'&&s.timing.seek===true){
-            s.root.dispatchEvent(new CustomEvent('music-deck-seek-track',{bubbles:true,detail:JSON.stringify({
-              video:s.activeVideo,entry:s.activeEntry,duration:s.timing.duration,target
-            })}));
-          }else{
-            const offset=Math.max(0,video.currentTime-s.timing.position);
-            video.currentTime=offset+target;
-          }
+          seekTo(s,target);
           if(!await confirm(()=>{
             const t=snapshot().payload;
             return t.trackSerial===s.payload.trackSerial&&Math.abs(t.position-target)<1.5;
@@ -427,5 +450,5 @@ globalThis.createMusicProvider = (doc, mediaSession = () => null, wait = ms => n
     }
     return snapshot().payload;
   }
-  return {capture:()=>snapshot().payload,perform,localAction};
+  return {capture:()=>snapshot().payload,perform,restorePosition,localAction};
 };

@@ -1,4 +1,4 @@
-importScripts('protocol.js','discovery.js','artwork.js');
+importScripts('protocol.js','discovery.js','artwork.js','recovery.js');
 const HOST='com.phoneboxcommunity.musicdeck';
 const MUSIC='https://music.youtube.com/';
 let link=null, request=null,tickBusy=false,timer=null,lastSent=0,lastCore='',lastStatus='';
@@ -21,6 +21,43 @@ async function restoreAffinity(){
   try{const {playerAffinity}=await chrome.storage.session.get('playerAffinity');MusicPlayers.restore(playerAffinity);lastAffinity=JSON.stringify(MusicPlayers.snapshot());}catch{}
 }
 async function clearAffinity(){MusicPlayers.forget();lastAffinity='';await saveAffinity();}
+// Explicitly opted-in, one local record. Storage writes are serialized with
+// configuration changes; a saved record is never a way to select a source.
+let checkpointGeneration=0,checkpointWrites=Promise.resolve();
+const workerStarted=Date.now();
+const checkpointEnabled=c=>c.enabled===true&&c.launch!==false&&c.restorePosition===true;
+async function rememberCheckpoint(sample,onePlayer,config,generation,epoch){
+  if(!config.resumeCheckpoint&&!checkpointEnabled(config))return;
+  const profile=config.profile||'',now=Date.now(),old=config.resumeCheckpoint;
+  let next=null;
+  if(checkpointEnabled(config)){
+    if(onePlayer)next=MusicRecovery.checkpoint(sample,profile,now);
+    if(next){
+      if(MusicRecovery.valid(old,profile,now)&&old.video===next.video&&old.entry===next.entry&&
+         ((now-old.savedAt<5000&&Math.abs(old.position-next.position)<5)||
+          (now-old.savedAt<60000&&Math.abs(old.position-next.position)<0.1)))return;
+    }else if(MusicRecovery.valid(old,profile,now)){
+      // Preserve a closed player, a transient loading capture, or the
+      // site's newly restored paused start while the native cold Resume
+      // exchange is pending. Never preserve across a known new identity.
+      if(!sample||sample.state==='offline'||(onePlayer&&sample.state==='waiting'&&!sample.signedOut))return;
+      const id=sample.recoveryIdentity;
+      if(onePlayer&&!id&&now-workerStarted<30000&&!sample.signedOut)return;
+      if(onePlayer&&id?.video===old.video&&id?.entry===old.entry&&
+         sample.playback==='paused'&&sample.position<=2&&
+         sample.localActionAt<=old.savedAt&&now-workerStarted<30000)return;
+    }
+  }
+  if(!next&&!old)return;
+  checkpointWrites=checkpointWrites.catch(()=>{}).then(async()=>{
+    const latest=await chrome.storage.local.get(['enabled','launch','restorePosition','profile','resumeCheckpoint']);
+    if(resume||queued||epoch!==checkpointGeneration||generation!==tabGeneration||
+       (latest.profile||'')!==profile||latest.resumeCheckpoint?.savedAt!==old?.savedAt)return;
+    if(next&&!checkpointEnabled(latest))return;
+    await chrome.storage.local.set({resumeCheckpoint:next});
+  }).catch(()=>{});
+  await checkpointWrites;
+}
 let missingSince=null;
 let lastClock=null;
 // Slow failed background exchanges, not live commands or manual setup checks.
@@ -216,7 +253,7 @@ function reconnect(tab){
   void chrome.scripting.executeScript({target,world:'MAIN',files:['queue-page.js']})
     .catch(()=>{}).then(()=>chrome.scripting.executeScript({
     target,
-    files:['protocol.js','provider.js','content.js']
+    files:['protocol.js','recovery.js','provider.js','content.js']
   })).catch(()=>{}).finally(()=>setTimeout(()=>reconnecting.delete(tab.id),15000));
 }
 async function discover(tabs){
@@ -290,6 +327,7 @@ async function resumePlayer(event){
   };
   let last=null,previousWindows=null,restore=null,attempted=null,baseline=null,createdTab=null;
   let pausedKey='',pausedSince=0,attempts=0,retryAt=0,attemptKey='',blocked=false,tryVideo=false;
+  let resumedIdentity=null;
   function rememberSize(win,tabId){
     if(!win||!['normal','maximized'].includes(win.state))return;
     restore={windowId:win.id,tabId,state:win.state,width:win.width,height:win.height};
@@ -372,6 +410,8 @@ async function resumePlayer(event){
       last=await discover(tabs);
       if(last?.choices)return await finish('Choose which player to control.');
       const s=last?.sample;
+      if(resumedIdentity&&(tabs.length!==1||!s||last.id!==resumedIdentity.id||s.recoveryIdentity?.video!==resumedIdentity.video||
+          s.recoveryIdentity?.entry!==resumedIdentity.entry))return await finish('The restored player changed. Try Resume again.');
       if(s?.localActionAt>=sent){
         restore=null;
         return await finish('Playback is being controlled on the computer.');
@@ -410,6 +450,31 @@ async function resumePlayer(event){
         const check=await tabsNow();
         if(tabKey(check)!==tabKey(tabs))continue;
         if(check.length>1&&(await discover(check))?.id!==last.id)continue;
+        // Recovery only on an explicit native cold Resume, in the one
+        // exact paused player already restored by YouTube Music itself.
+        if(!attempts&&!resumedIdentity&&cold&&check.length===1){
+          const generation=tabGeneration,epoch=checkpointGeneration;
+          const cfg=await chrome.storage.local.get(['enabled','launch','restorePosition','profile','resumeCheckpoint']);
+          const saved=cfg.resumeCheckpoint;
+          const target=checkpointEnabled(cfg)?MusicRecovery.target(saved,s,{profile:cfg.profile||'',
+            now:Date.now(),sent,single:true,cold:true}):null;
+          if(target!==null){
+            const fresh=await discover(check);
+            if(fresh?.id!==last.id||fresh.sample.rev!==s.rev||
+              MusicRecovery.target(saved,fresh.sample,{profile:cfg.profile||'',now:Date.now(),sent,single:true,cold:true})!==target)
+              continue;
+            if(!await allowed()||epoch!==checkpointGeneration||generation!==tabGeneration||Date.now()>=deadline)return;
+            const match=await tabsNow();
+            if(match.length!==1||match[0].id!==last.id||generation!==tabGeneration||epoch!==checkpointGeneration)return;
+            const restored=await Promise.race([chrome.tabs.sendMessage(last.id,{type:'restorePosition',rev:s.rev,
+              sent,savedAt:saved.savedAt},{frameId:0}).catch(()=>false),sleep(3000)]);
+            if(restored!==true)return await finish('Saved position could not be confirmed. Check your player and try again.');
+            if(epoch!==checkpointGeneration||generation!==tabGeneration||!await allowed())return;
+            resumedIdentity={id:last.id,video:saved.video,entry:saved.entry};
+            baseline=null;pausedKey='';
+            continue; // Re-capture the exact player and fresh command revision.
+          }
+        }
         const play=MusicProtocol.pack(s.rev,MusicProtocol.OP.PLAYBACK,1);
         attempted=last.id;attemptKey=pausedKey;attempts++;retryAt=0;
         // Content timers may be throttled while the window is hidden.
@@ -454,7 +519,8 @@ async function tick(){
       else discard(event,'source_changed');
       return;
     }
-    const config=await chrome.storage.local.get(['enabled','port','launch','profile']);
+    const epoch=checkpointGeneration;
+    const config=await chrome.storage.local.get(['enabled','port','launch','profile','restorePosition','resumeCheckpoint']);
     if(config.enabled!==true)return;
     if(retryWaiting())return;
     const port=checkedPort(config.port);
@@ -501,6 +567,7 @@ async function tick(){
     }
     if(wake&&MusicProtocol.unpack(res.resume?.token)?.op===MusicProtocol.OP.RESUME&&Number.isSafeInteger(res.resume.sent))
       resume={...res.resume,cold:true};
+    if(!resume&&!queued&&!MusicProtocol.unpack(res.token))await rememberCheckpoint(sample,tabs.length===1,config,generation,epoch);
     if(valid&&MusicProtocol.unpack(res.token)){
       const event={token:res.token,sent:Date.now()};
       await execute(event,()=>dispatch(event.token,source,event.sent));
@@ -529,15 +596,20 @@ async function stop(oldPort){
   drop();lastSent=0;lastCore='';resetRetry();MusicArtwork.clear();await clearAffinity();
 }
 async function configure(message) {
-  const old=await chrome.storage.local.get(['enabled','port','profile']);
+  const old=await chrome.storage.local.get(['enabled','port','profile','restorePosition','resumeCheckpoint']);
   const profile=message.profile||'';
   if(profile&&!/^(Default|Profile [1-9][0-9]{0,3})$/.test(profile))return {error:'Use Default or Profile 1, Profile 2, etc.'};
   if(!Number.isInteger(message.port)||message.port<1024||message.port>65535)return {error:'Invalid local port.'};
+  checkpointGeneration++;
+  await checkpointWrites;
   if(old.enabled&&(!message.enabled||checkedPort(old.port)!==message.port||(old.profile||'')!==profile)){
     await chrome.storage.local.set({enabled:false});await stop(old.port);
   }
   if(!message.enabled||(old.profile||'')!==profile)await clearAffinity();
-  await chrome.storage.local.set({enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile});
+  const recover=message.enabled===true&&message.launch!==false&&message.restorePosition===true;
+  const settings={enabled:message.enabled===true,port:message.port,launch:message.launch!==false,profile,restorePosition:recover};
+  if(!recover||(old.profile||'')!==profile||old.restorePosition!==true)settings.resumeCheckpoint=null;
+  await chrome.storage.local.set(settings);
   trace(message.enabled===true?'controls.enabled':'controls.disabled');
   if(message.enabled===true){resetRetry();start();}
   return {};
@@ -614,7 +686,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
 // completes first-run setup. Never override a previously saved opt-out.
 async function initialize(){
   trace('worker.start');
-  const {enabled}=await chrome.storage.local.get('enabled');
+  const config=await chrome.storage.local.get(['enabled','launch','restorePosition','profile','resumeCheckpoint']);
+  const {enabled}=config;
+  if(config.resumeCheckpoint&&(!checkpointEnabled(config)||!MusicRecovery.valid(config.resumeCheckpoint,config.profile||'',Date.now())))
+    await chrome.storage.local.set({resumeCheckpoint:null});
   if(enabled===true){await restoreAffinity();start();return;}
   if(enabled!==undefined){await clearAffinity();return;}
   try{

@@ -11,8 +11,14 @@
     chrome.runtime.sendMessage({type:'mediaError',code:media.error.code}).catch(()=>{});
   },true);
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
-    if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply'].includes(message.type))return false;
+    if(sender.id!==chrome.runtime.id || sender.tab || !message || !['capture','apply','restorePosition'].includes(message.type))return false;
     if(message.type==='capture'){watchQueue();reply(provider.capture());return false;}
+    if(message.type==='restorePosition'){
+      chrome.storage.local.get(['enabled','launch','restorePosition','profile','resumeCheckpoint']).then(config=>{
+        if(config.enabled!==true||config.launch===false||config.restorePosition!==true)return false;
+        return provider.restorePosition(message,config.resumeCheckpoint,config.profile||'');
+      }).then(reply,()=>reply(false));return true;
+    }
     if(!Number.isSafeInteger(message.token))return false;
     provider.perform(message.token,message.resume===true).then(reply,()=>reply(null));return true;
   });
