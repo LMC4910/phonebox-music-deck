@@ -8,7 +8,7 @@ const {compareScreenshots}=require('./visual_compare.cjs');
   // Use software rendering and consistent text rasterization for the visual
   // restore comparison. Default GPU compositing varied two antialiased SVG
   // edge pixels on the CI runner, despite identical geometry. Keep the
-  // existing pixel-difference threshold unchanged.
+  // global pixel-difference threshold strict; see the narrowly bounded SVG exception.
   const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-lcd-text','--disable-font-subpixel-positioning']});
   try {
     const page=await browser.newPage({hasTouch:true,isMobile:true});
@@ -47,6 +47,7 @@ const {compareScreenshots}=require('./visual_compare.cjs');
         ...(process.env.SCREENSHOTS?{path:'build/preview-standard-'+name+'.png'}:{})});
     }
     const standardBefore=await standardView('before');
+    const markBefore=await page.locator('.brand .mark').evaluate(el=>{const {x,y,width,height}=el.getBoundingClientRect();return {x,y,width,height};});
     // Verify every layout remains reachable and can be reversed at actual
     // phone sizes. Capture optional visual review artifacts.
     for(const layout of ['compact','full','landscape','artwork','standard']){
@@ -67,7 +68,9 @@ const {compareScreenshots}=require('./visual_compare.cjs');
       if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-layout-'+layout+'.png'});
     }
     const standardRestored=await standardView('restored');
-    await compareScreenshots(page,standardBefore,standardRestored,'Standard layout screenshot changed after restoring appearance');
+    const markAfter=await page.locator('.brand .mark').evaluate(el=>{const {x,y,width,height}=el.getBoundingClientRect();return {x,y,width,height};});
+    assert.deepEqual(markAfter,markBefore,'Brand SVG geometry changed after restoring appearance');
+    await compareScreenshots(page,standardBefore,standardRestored,'Standard layout screenshot changed after restoring appearance',markBefore);
     for(const id of ['seek','volume']){
       const control=page.locator('#'+id);
       assert.equal(await control.evaluate(el=>getComputedStyle(el.parentElement,'::after').backgroundImage),'none');

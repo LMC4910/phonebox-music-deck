@@ -1,15 +1,15 @@
 # Music Deck user guide
 
-Start with the [installation steps](../README.md#installation). This guide describes the merged v2.0.0 candidate (not yet published). For the qualified v1.1.0 preview use its [versioned guide](https://github.com/LMC4910/phonebox-music-deck/blob/community-v1.1.0/docs/guide.md). The HTML demo uses simulated tracks.
+Start with the [installation steps](../README.md#installation). This guide describes the published v2.0.0 unsigned community preview. For the previous v1.1.0 preview use its [versioned guide](https://github.com/LMC4910/phonebox-music-deck/blob/community-v1.1.0/docs/guide.md). The HTML demo uses simulated tracks.
 
 ## Guided setup in v1.1.0
 
 1. Start PhoneBox Agent and close PhoneBox Settings. Extract the complete archive. Run **Install.cmd** on Windows, **Install.command** on macOS or **Install.sh** on Linux. A setup page opens in your default browser.
-2. Check the detected computer, Chrome and optional YouTube Music app. If PhoneBox isn't connected, enter the port from PhoneBox and choose **Check again**. In the v2.0.0 candidate, a failed or interrupted setup check disables Install until a fresh check succeeds. Select **Install Music Deck** or **Update Music Deck**. This adds or updates the desktop bridge, page and shortcut.
+2. Check the detected computer, Chrome and optional YouTube Music app. If PhoneBox isn't connected, enter the port from PhoneBox and choose **Check again**. In the v2.0.0, a failed or interrupted setup check disables Install until a fresh check succeeds. Select **Install Music Deck** or **Update Music Deck**. This adds or updates the desktop bridge, page and shortcut.
 3. Use the Chrome profile where you listen to music. Follow the approval method shown in setup. For a store-enabled build, open the store link in Google Chrome and approve the extension. For the bundled copy, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose the folder shown. An upgrade keeps your existing approval method. Avoid installing a second copy.
 4. Open one YouTube Music player and choose a song. In the Music Deck popup, enable **PhoneBox controls**, confirm the port and select **Save changes**. Select **Test connection** to send a refresh through PhoneBox. Finish setup and open Music Deck on your phone.
 
-Setup, repair and uninstall check the exact Agent release before reading internal settings, before writing them, and on readback. The catalog-readiness candidate targets Agent 0.13.0. See the [qualification checklist](community-addon.md). If your Agent is not supported, use a Music Deck build validated for it or manage the Music Deck page and shortcut in PhoneBox Settings. Never downgrade PhoneBox to an older, vulnerable release for Music Deck. **Verify** does not edit settings, but also checks the Agent release before invoking the shortcut.
+Setup, repair and uninstall check the exact Agent release before reading internal settings, before writing them, and on readback. The community releases target Agent 0.13.0. See the [qualification checklist](community-addon.md). If your Agent is not supported, use a Music Deck build validated for it or manage the Music Deck page and shortcut in PhoneBox Settings. Never downgrade PhoneBox to an older, vulnerable release for Music Deck. **Verify** does not edit settings, but also checks the Agent release before invoking the shortcut.
 
 ![Music Deck desktop installer with an example custom port](images/installer.png)
 
@@ -17,7 +17,7 @@ Setup, repair and uninstall check the exact Agent release before reading interna
 
 ### Updates
 
-Open the Music Deck extension. It checks GitHub for public release metadata at most once a day when opened, showing newer stable releases by default. Select the version number to turn off checks or visit the download page. In the v2.0.0 candidate, the download page lists all releases and **Include unsigned community previews** enables preview notifications using the same cached metadata. Before installing a preview, check its supported platforms and exact PhoneBox Agent version. If an update is available, run the new desktop installer in the same desktop account. Existing settings and the chosen Chrome profile are preserved. No software is installed automatically.
+Open the Music Deck extension. It checks GitHub for public release metadata at most once a day when opened, showing newer stable releases by default. Select the version number to turn off checks or visit the download page. In the v2.0.0, the download page lists all releases and **Include unsigned community previews** enables preview notifications using the same cached metadata. Before installing a preview, check its supported platforms and exact PhoneBox Agent version. If an update is available, run the new desktop installer in the same desktop account. Existing settings and the chosen Chrome profile are preserved. No software is installed automatically.
 
 ## Check and repair setup
 
@@ -27,7 +27,7 @@ If either item is missing, close PhoneBox Settings and select the **Restore** bu
 
 <img src="images/setup-restore.png" width="320" alt="Music Deck offering to restore the missing PhoneBox page and shortcut">
 
-If Chrome cannot reach the bridge, run **Install** from the desktop bundle and select **Reload Music Deck**. If PhoneBox is unreachable, start the Agent and check the port. In the v2.0.0 candidate, repeated background connection failures space retries at 2, 4 and at most 8 seconds before resuming normal polling. **Check setup** can test immediately, and a successful reconnect refreshes player state without replaying old commands. To test a command all the way back to an open player, run **Verify** from the bundle. It sends a refresh without changing playback.
+If Chrome cannot reach the bridge, run **Install** from the desktop bundle and select **Reload Music Deck**. If PhoneBox is unreachable, start the Agent and check the port. In the v2.0.0, repeated background connection failures space retries at 2, 4 and at most 8 seconds before resuming normal polling. **Check setup** can test immediately, and a successful reconnect refreshes player state without replaying old commands. To test a command all the way back to an open player, run **Verify** from the bundle. It sends a refresh without changing playback.
 
 ## Resume from your phone
 
@@ -35,13 +35,13 @@ Tap **Resume music** once. Music Deck checks for a player that is already open o
 
 When YouTube Music restores a paused song, Music Deck waits for the track to settle and uses the app’s Play control. If startup interrupts the request or the control has no effect, Music Deck can retry once on the same paused track. It stops retrying when playback starts.
 
-Resume waits for the same track’s position to advance before confirming playback. In the v2.0.0 candidate, a detected video or queue-entry change resets confirmation even if the display metadata matches; the retry also stays bound to that identity. Pending and unidentified tracks cannot confirm playback. If Chrome delays playback while the YouTube Music app is minimized, Music Deck briefly restores the player without requesting focus. It minimizes the player again after playback starts or the attempt ends, unless you take focus or change the window. When there is no installed app, a newly created background tab may move into its own window. Existing regular browser windows stay untouched. If playback stalls at 0:00, tap **Retry playback** on the phone.
+Resume waits for the same track’s position to advance before confirming playback. In the v2.0.0, a detected video or queue-entry change resets confirmation even if the display metadata matches; the retry also stays bound to that identity. Pending and unidentified tracks cannot confirm playback. If Chrome delays playback while the YouTube Music app is minimized, Music Deck briefly restores the player without requesting focus. It minimizes the player again after playback starts or the attempt ends, unless you take focus or change the window. When there is no installed app, a newly created background tab may move into its own window. Existing regular browser windows stay untouched. If playback stalls at 0:00, tap **Retry playback** on the phone.
 
 After the extension has connected once, tap **Resume music** on the standby screen. Music Deck looks for the currently playing instance, the last controlled instance, a paused queue and recent YouTube Music tabs, in that order. If more than one player is playing, choose one by its title. The other players keep playing. Closing Chrome ends the live bridge. The existing PhoneBox shortcut can start Chrome again on demand without a login task or a separate service.
 
 If no player exists, Music Deck asks the operating system to launch the installed YouTube Music PWA minimized. With no installed PWA it can open an inactive tab in running Chrome, or a Chrome app window on cold start. Chrome and the window manager may still show the window. Only a Resume request can start Chrome. The request expires after 15 seconds. It never selects a random track, guesses an account, or replays old queue commands. YouTube Music has to provide a resumable track. If autoplay is blocked, sign in or start a song on the computer as prompted.
 
-Background launch is enabled with Music Deck. To turn it off, turn off **Launch on resume** in the extension popup and select **Save changes** before closing Chrome. The desktop helper remembers that preference and the optional profile folder. It checks only for the YouTube Music app marker in standard Chrome profile folders. If several profiles have the PWA, choose the folder from the end of **Profile Path** at `chrome://version` (for example `Default` or `Profile 1`). Keep the extension enabled in just that profile. In the v2.0.0 candidate, a suspended extension worker can recover the previously controlled tab, including an explicit player choice when the same active group still exists. This is session-only affinity: after Chrome restarts, a changed tab group or profile still requires fresh discovery.
+Background launch is enabled with Music Deck. To turn it off, turn off **Launch on resume** in the extension popup and select **Save changes** before closing Chrome. The desktop helper remembers that preference and the optional profile folder. It checks only for the YouTube Music app marker in standard Chrome profile folders. If several profiles have the PWA, choose the folder from the end of **Profile Path** at `chrome://version` (for example `Default` or `Profile 1`). Keep the extension enabled in just that profile. In the v2.0.0, a suspended extension worker can recover the previously controlled tab, including an explicit player choice when the same active group still exists. This is session-only affinity: after Chrome restarts, a changed tab group or profile still requires fresh discovery.
 
 Optional: enable **Remember exact position** in the extension popup and select **Save changes**. It is off by default and saves just one eligible position and exact video/queue-entry ID locally for up to 24 hours after the last eligible capture. On a cold **Resume music** request, Music Deck seeks to the saved position only if YouTube Music has already restored that exact paused entry near the start, its duration matches, one player is present, and there was no later desktop input. It never navigates to the saved ID, rebuilds a queue, seeks an already playing track, or overrides a position YouTube Music already restored. If no exact match is available, normal Resume works as before; if a requested seek cannot be confirmed, it stops and asks you to check playback. Disable the option or PhoneBox controls and save to clear the checkpoint. See [the privacy notice](privacy.md).
 
@@ -109,40 +109,40 @@ The installer reads redacted local settings into memory, checks managed IDs, and
 
 See the [privacy notice](privacy.md) for desktop update requests, artwork and local storage.
 
-### Sleep timer (v2.0.0 candidate)
+### Sleep timer (v2.0.0)
 
 When supported by the installed bridge and the selected YouTube Music player, open **More** in the playback controls to find the Sleep timer with 5, 15, 30, 45, 60, 90 or 120 minute presets and Cancel. The timer is kept in Chrome session storage, with the selected tab/profile and deadline only. It does not persist listening history or send identifiers to PhoneBox. The paired panel receives the deadline to show the countdown. The timer can pause the same fresh player even if the Agent is briefly disconnected; it never opens a player or retries a potentially completed pause. Closing Chrome, losing or switching the source, changing profile/port, disabling controls, or waking too late cancels it. A desktop action after expiry takes precedence. This capability is not available through the legacy Python/C# bridge. The standalone demo uses sample tracks and a simulated timer.
 
-### Like and radio (v2.0.0 candidate)
+### Like and radio (v2.0.0)
 
 The paired widget shows **Like song** or **Unlike song** only when the current video and its visible like state can be identified in the desktop player. The action requests the displayed desired state once and checks the updated player's response. It never targets a track by title alone. Open **More** and select **Start radio**; it asks for confirmation because it replaces the queue. It uses only the visible current track's radio destination when that destination is explicitly tied to the same video; unsupported layouts or languages fail safely. These actions use YouTube Music's existing interface within the selected Chrome profile, not an external account API. Validate with a disposable queue and explicitly undo any changed like state after testing.
 
-### Catalog search, Add to queue and Play now (v2.0.0 candidate)
+### Catalog search, Add to queue and Play now (v2.0.0)
 
 Select **Catalog** on a connected panel when the desktop search field is available. Queue, Catalog and Recent (when available) are fixed navigation tabs. Catalog and Recent compact the player to keep search results in view; tap **Controls** to expand volume, shuffle, repeat, like, lyrics and More, then **Less** to collapse again. Return to **Queue** to restore the regular player. Enter a song, artist or album search (up to 96 UTF-8 bytes; non-ASCII text may use more than one byte per character). Search is submitted to the existing YouTube Music interface, not a remote Music Deck server. Because PhoneBox 0.13.0 only supports numeric shortcut inputs, Music Deck transfers the query in a short series of acknowledged numeric commands; keep the panel connected while it sends. Cancel abandons the transfer, and a timeout or change of desktop player never retries the search automatically. The panel shows up to 12 actual loaded song results from the current desktop catalog page. **Add** (Add to queue) is enabled only when the result has a recognizable queue action and Music Deck can verify the song identity appeared in the player's queue. **Play** (Play now) starts the exact selected result and may replace the current queue. If Add to queue is disabled because the current queue is unavailable, start a track and open Up next on the PC. Unsupported layouts, languages or menus may refuse the action instead of guessing. The demo uses only local sample songs.
 
 The search depends on the current desktop site's interface. It does not use a YouTube Data API key, inject arbitrary scripts from the phone, reconstruct a queue, or expose a new network port.
 
-### Library browsing (v2.0.0 candidate)
+### Library browsing (v2.0.0)
 
 The Catalog view also shows **Library**, **Liked songs**, **Playlists** and **Albums** when those exact navigation links are available on the current desktop YouTube Music page. These controls navigate the existing player to the corresponding visible library destination. Use **Open** on a loaded playlist or album to browse it; song rows can be added to the queue if the same identity and supported menu action can be verified. Up to 12 visible items are shown at a time; this is not an offline copy of the entire library. Unsupported navigation or unrecognized links are disabled rather than guessed.
 
-### Synchronized lyrics (v2.0.0 candidate)
+### Synchronized lyrics (v2.0.0)
 
 Tap **Lyrics** when YouTube Music exposes its recognizable player tab. Music Deck mirrors the one active timed lyric line from that player, updating it as the site changes the active line. It does not fetch lyrics from another website, invent timestamps, or show old lyrics when the track identity changes. If the current layout only shows unsynchronized text or has no unambiguous active line, the panel says no synchronized line is available. Choose **Up next** to restore that actual player tab when available.
 
-### Recent songs (v2.0.0 candidate, opt-in)
+### Recent songs (v2.0.0, opt-in)
 
 In the desktop Chrome popup, expand **Optional session history**, enable **Recent songs**, and save only if you want this feature. It remembers up to 12 distinct songs that were confirmed playing in the current Chrome session. It is off by default, clears when Chrome closes, and is cleared when you disable sharing/history or change profile/port. Your paired panel shows titles and artists; the actual video identifiers stay inside Chrome. Open **Recent** on the paired panel, choose a song and confirm replay. Music Deck opens the exact recorded song in the single selected desktop tab; this may replace your queue. It checks actual playback before confirming success and does not guess another track or retry automatically. If multiple music tabs are open, replay is unavailable. The app never enables this preference automatically.
 
-### Appearance (v2.0.0 candidate)
+### Appearance (v2.0.0)
 
 Open the appearance button in the panel header. Choose Standard, Compact, Full player, Landscape dashboard, or Artwork view. The Full player and Artwork view fill the widget rather than requesting operating-system full screen. Select which secondary controls and queue/discovery region to show; core playback and the Appearance button remain available. Enable swipe-to-skip only if you want horizontal artwork gestures to change tracks. Artwork accents are calculated locally from the current cover and adjusted to meet at least 4.5:1 contrast against the dark raised controls; a fixed accent is used if no suitable image is available. Artwork view can optionally request the browser's screen wake lock while visible. If the PhoneBox WebView does not permit it, the widget reports that limitation; it never changes your phone's system display settings. These UI preferences are per panel and stored only where the widget's local storage is available.
 
-### Choose a provider (v2.0.0 candidate)
+### Choose a provider (v2.0.0)
 
 YouTube Music remains enabled as before. To add ordinary YouTube videos, open the Chrome popup, expand **Optional providers and history**, check **YouTube videos**, approve Chrome's optional website access, and save. Open a YouTube watch page and YouTube Music. When both provide an identifiable player, choose the desired source on the paired phone, then use **More → Switch player** to change back. YouTube web has explicit play/pause, seek, volume and supported sleep pause; queue editing, account, library and background-video launch controls are unavailable there. It never tries to skip ads or control an unrecognized video. Turning off the YouTube option and saving removes the optional website access; revoke it from Chrome at any time. No extra account sign-in is required by Music Deck. See [provider evaluation](provider-evaluation.md) for other candidates and the verification scope.
 
-### Conflicting Chrome profiles (v2.0.0 candidate)
+### Conflicting Chrome profiles (v2.0.0)
 
 Only one Chrome profile may own the desktop Music Deck bridge at a time. If another profile is already connected, the second gets a clear conflict status instead of replacing the first profile's live endpoint. Turn off PhoneBox controls and save in the other profile, or close that Chrome profile, then reconnect the intended one. The operating system releases the native owner lock when the process exits, including after a crash. This does not attempt to select or launch a different account on your behalf.

@@ -1,6 +1,6 @@
 # Release review checklist for v2.0.0
 
-The 16-PR roadmap stack is merged, but the exact v2.0.0 candidate still needs qualification. Keep the v1.1.0 qualified community preview available. Prepare a private GitHub draft for testing; do not publish it or create a stable tag until the owner approves and the applicable gates pass.
+The 16-PR roadmap stack, #30 and #31 are merged. The maintainer confirmed paired-device qualification and approved the [v2.0.0 unsigned community preview](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v2.0.0). v1.1.0 remains available. For future releases, prepare a private GitHub draft and publish only after qualification and owner approval; keep the signed/Store lane separate.
 
 ## Automated quality checks
 

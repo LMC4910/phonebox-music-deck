@@ -2,7 +2,15 @@
 
 The upstream [catalog requirements](https://github.com/ersinkoc/phonebox/blob/main/docs/COMMUNITY-ADDONS.md#adding-yours) require a public installable release, accurate data disclosures, and exact Agent versions and systems tested. The public v1.0.0 release predates this guard. The [Windows 1.1.0 community prerelease](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0) is the guarded release listed in the community catalog. PhoneBox fixed a [local permissions issue](https://github.com/ersinkoc/phonebox/security/advisories/GHSA-wfq2-6pcj-grmg) in 0.11.8. Use a current patched Agent rather than downgrading to 0.11.0.
 
-The merged v2.0.0 candidate is not yet qualified or published. Keep the existing catalog download and support claims unchanged until the [new candidate checklist](recovery-qualification.md) passes.
+## Published v2.0.0 qualification evidence
+
+- [x] Exact [archive-producing candidate](https://github.com/LMC4910/phonebox-music-deck/commit/0d8fb801dd6c077f980b940b9da4ceb2d208c6e3); tree `284db1030115ff4380eb1edce2115320904d359d`. The merged release commit is `158da682c19ff9b4919394771e9ec00602865575` with the same tree.
+- [x] [Candidate CI](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51596385508) and [security](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51596385745); [restacked CI](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51601936996) and [security](https://github.com/LMC4910/phonebox-music-deck/actions/runs/51601937045). Windows, Linux, Chromium, macOS archive and security checks passed. Native hardware qualification outside Windows x64 remains deferred.
+- [x] The maintainer confirmed all items in the paired Windows x64 + Chrome + Android checklist passed on December 24, 2026 and explicitly approved publication. Exact Windows build, Chrome and Android app versions and individual screenshots were not supplied; this is an aggregate maintainer report, not a claim of independent per-case verification.
+- [x] Published [Music Deck v2.0.0 Community Preview](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v2.0.0) (unsigned, Windows x64 qualified, PhoneBox Agent 0.13.0). Archive SHA-256: `904189a1efba72da59d4e92ed9489b7c27890a85ab467830c10bec9161e4a206`.
+- The previous v1.1.0 remains available; Chrome Store/signing, macOS, native Linux and ARM64 physical qualification are separate.
+
+The existing upstream catalog entry still points to v1.1.0; updating upstream requires a separate catalog change.
 
 ## v1.1.0 qualification evidence
 
