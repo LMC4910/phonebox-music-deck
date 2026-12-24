@@ -194,7 +194,7 @@
     if(ack.status==='received'&&ack.seq===job.index&&job.index<job.frames.length-1){
       job.index++;sendSearch(job.frames[job.index]);return;
     }
-    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music.');
+    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music. Play now may replace the queue.');
     if(ack.status==='cancelled'||ack.status==='error')stopSearch('Search was not confirmed. Check the player on your computer.');
   }
   function paintCatalog(){
@@ -214,7 +214,7 @@
     for(const id of library){$(id).hidden=state.cap?.[id]!==true;$(id).disabled=!!pending||!!searchJob||!available();}
     $('catalogResults').hidden=!open;
     $('catalogMessage').hidden=!open;
-    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer.':'Search the catalog, not just the loaded queue.');
+    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer. Play now may replace the queue.':'Search the catalog, not just the loaded queue.');
     $('catalogSubmit').disabled=!can||!!pending||!!searchJob;
     $('catalogQuery').disabled=!!searchJob;
     $('catalogCancel').hidden=!searchJob;
@@ -231,9 +231,20 @@
       label.className='label';label.textContent=row.title;
       artist.className='subtitle';artist.textContent=typeof row.artist==='string'?row.artist:'';
       const collection=row.kind==='playlist'||row.kind==='album';
-      label.append(artist);line.append(label,button('catalog-add',collection?'Open':'Add to queue',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
+      label.append(artist);
+      if(!collection&&!row.add){
+        const hint=document.createElement('span');hint.className='subtitle';
+        hint.textContent=row.addUnavailable==='queue'?'Queue not verified. Start a track and open Up next on your PC.':
+          row.addUnavailable==='menu'?'Queue menu unavailable in this result.':'Add to queue unavailable.';
+        label.append(hint);
+      }
+      line.append(label,button('catalog-add',collection?'Open':'Add to queue',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
         if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(collection?OP.PLAYER:OP.REFRESH,16+index);
-      },!!pending||(collection?!row.open:!row.add)));return line;
+      },!!pending||(collection?!row.open:!row.add)));
+      if(!collection)line.append(button('catalog-add','Play now','Play '+row.title+' now (may replace queue)',()=>{
+        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.SELECT,30+index);
+      },!!pending||row.play!==true));
+      return line;
     }));
   }
   function paintRecent(){

@@ -1,6 +1,6 @@
-# Review checklist for the roadmap stack
+# Release review checklist for v2.0.0
 
-This checklist is for a candidate, not a claim that all milestones have been released. Keep the existing community preview available and do not merge or tag the stack until the owner has reviewed it.
+The 16-PR roadmap stack is merged, but the exact v2.0.0 candidate still needs qualification. Keep the v1.1.0 qualified community preview available. Prepare a private GitHub draft for testing; do not publish it or create a stable tag until the owner approves and the applicable gates pass.
 
 ## Automated quality checks
 
@@ -13,6 +13,6 @@ This checklist is for a candidate, not a claim that all milestones have been rel
 
 ## Owner-only gate
 
-Configure a GitHub main-branch ruleset requiring passing relevant CI, native-platform, and security checks before merging. Do not enable unrestricted auto-merge; handle stacked branches and check names deliberately. This is a repository setting, so it has not been applied by the candidate changes. See [GitHub required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass).
+A main-branch ruleset is active. Confirm it requires passing relevant CI, native-platform, and security checks before merging. Do not enable unrestricted auto-merge; handle stacked branches and check names deliberately. Repository settings remain separate from release preparation. See [GitHub required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass).
 
 Perform the [paired-device qualification](recovery-qualification.md) against the reviewed exact candidate, including an upgrade from the current community preview on a disposable Windows configuration. Archive CI is not proof of native macOS/ARM64/Linux physical support. Verify the final guide and privacy wording match observed behavior. Chrome Web Store submission/approval, certification credentials for Windows signing and Apple notarization, and any stable release remain separate owner-authorized steps in the [publishing checklist](../release/README.md). Never put signing material or store credentials into source control. Optional YouTube host permission, sleep timer and recent-history behavior must be covered in the updated Store disclosure.

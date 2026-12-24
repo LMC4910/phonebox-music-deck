@@ -106,6 +106,8 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.035em;margin-right:auto}
 #catalogQuery{flex:1;min-width:0;background:var(--field);border:0;border-radius:6px;padding:8px;font-size:16px}
 #catalogSubmit,#catalogCancel,.catalog-add{min-height:44px;padding:0 10px;color:var(--accent);background:var(--field)}
 #catalogResults li{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#catalogResults li:has(>button:nth-child(3)){grid-template-columns:repeat(2,minmax(0,1fr))}
+#catalogResults li:has(>button:nth-child(3)) .label{grid-column:1/-1}
 #catalogMessage{font-size:12px;color:var(--muted);margin-bottom:6px}
 #filter{gap:8px;margin:0 0 8px;position:relative}
 #filter svg{position:absolute;left:12px;width:18px;pointer-events:none;color:var(--muted)}
@@ -600,7 +602,7 @@ globalThis.MusicAppearance=(()=>{
     if(ack.status==='received'&&ack.seq===job.index&&job.index<job.frames.length-1){
       job.index++;sendSearch(job.frames[job.index]);return;
     }
-    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music.');
+    if(ack.status==='complete'&&job.index===job.frames.length-1)return stopSearch('Showing results loaded by YouTube Music. Play now may replace the queue.');
     if(ack.status==='cancelled'||ack.status==='error')stopSearch('Search was not confirmed. Check the player on your computer.');
   }
   function paintCatalog(){
@@ -620,7 +622,7 @@ globalThis.MusicAppearance=(()=>{
     for(const id of library){$(id).hidden=state.cap?.[id]!==true;$(id).disabled=!!pending||!!searchJob||!available();}
     $('catalogResults').hidden=!open;
     $('catalogMessage').hidden=!open;
-    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer.':'Search the catalog, not just the loaded queue.');
+    $('catalogMessage').textContent=searchJob?'Sending search to your computer…':catalogNotice||(results.length?'Loaded results on your computer. Play now may replace the queue.':'Search the catalog, not just the loaded queue.');
     $('catalogSubmit').disabled=!can||!!pending||!!searchJob;
     $('catalogQuery').disabled=!!searchJob;
     $('catalogCancel').hidden=!searchJob;
@@ -637,9 +639,20 @@ globalThis.MusicAppearance=(()=>{
       label.className='label';label.textContent=row.title;
       artist.className='subtitle';artist.textContent=typeof row.artist==='string'?row.artist:'';
       const collection=row.kind==='playlist'||row.kind==='album';
-      label.append(artist);line.append(label,button('catalog-add',collection?'Open':'Add to queue',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
+      label.append(artist);
+      if(!collection&&!row.add){
+        const hint=document.createElement('span');hint.className='subtitle';
+        hint.textContent=row.addUnavailable==='queue'?'Queue not verified. Start a track and open Up next on your PC.':
+          row.addUnavailable==='menu'?'Queue menu unavailable in this result.':'Add to queue unavailable.';
+        label.append(hint);
+      }
+      line.append(label,button('catalog-add',collection?'Open':'Add to queue',collection?'Open '+row.title:'Add '+row.title+' to queue',()=>{
         if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(collection?OP.PLAYER:OP.REFRESH,16+index);
-      },!!pending||(collection?!row.open:!row.add)));return line;
+      },!!pending||(collection?!row.open:!row.add)));
+      if(!collection)line.append(button('catalog-add','Play now','Play '+row.title+' now (may replace queue)',()=>{
+        if(state.rev===JSON.parse(key)[0]&&!searchJob)issue(OP.SELECT,30+index);
+      },!!pending||row.play!==true));
+      return line;
     }));
   }
   function paintRecent(){

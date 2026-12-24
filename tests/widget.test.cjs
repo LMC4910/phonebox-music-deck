@@ -320,10 +320,18 @@ test('catalog query is an explicit bounded transaction, not an encoded acknowled
     assert.equal(w.calls.at(-1)[1],frames[i+1]);
     const count=w.calls.length;push();assert.equal(w.calls.length,count); // replayed push
   }
-  s={...s,rev:34,catalog:[{title:'Actual result',artist:'Artist',add:true}],searchTransfer:{status:'complete',tag:123}};push();
+  s={...s,rev:34,catalog:[{title:'Actual result',artist:'Artist',add:true,play:true}],searchTransfer:{status:'complete',tag:123}};push();
   assert.match(w.nodes.catalogMessage.textContent,/results loaded/);
   w.nodes.catalogResults.children[0].children[1].click();
   assert.equal(w.calls.at(-1)[1],pack(34,OP.REFRESH,16));
+  s={...s,rev:35,ack:{token:w.calls.at(-1)[1],status:'ok'}};push();
+  w.nodes.catalogResults.children[0].children[2].click();
+  assert.equal(w.calls.at(-1)[1],pack(35,OP.SELECT,30));
+  s={...s,rev:36,ack:{token:w.calls.at(-1)[1],status:'ok'},catalog:[{title:'Result',add:false,play:true,addUnavailable:'queue'}]};push();
+  const row=w.nodes.catalogResults.children[0];
+  assert.equal(row.children[1].disabled,true);
+  assert.match(row.children[0].children[1].textContent,/Queue not verified/);
+  assert.equal(row.children[2].disabled,false);
 });
 test('library buttons and collection opens are capability and revision gated',()=>{
   const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;

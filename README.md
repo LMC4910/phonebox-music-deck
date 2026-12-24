@@ -4,7 +4,9 @@
 
 Control YouTube Music on your computer from a paired [PhoneBox](https://github.com/ersinkoc/phonebox) screen. See what’s playing, seek through the current song, or move a track to the front of the queue without switching windows. Audio stays on your computer.
 
-**[Download v1.1.0 Community Preview (Windows x64)](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0)** · [Installation](#installation) · [User guide](docs/guide.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+**[Download v1.1.0 Community Preview (Windows x64)](https://github.com/LMC4910/phonebox-music-deck/releases/tag/community-v1.1.0)** · [Installation](#installation) · [v1.1.0 user guide](https://github.com/LMC4910/phonebox-music-deck/blob/community-v1.1.0/docs/guide.md) · [Current source guide](docs/guide.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+
+> **v2.0.0 release candidate:** the full roadmap implementation is merged, but the next unsigned Windows x64 test package is not a published release. The v1.1.0 community preview remains the qualified download. See the [roadmap](ROADMAP.md), [candidate guide](docs/guide.md), [changelog](CHANGELOG.md) and [paired-device qualification](docs/recovery-qualification.md).
 
 <p>
   <img src="docs/images/phone.png" width="300" alt="Music Deck on a phone with album artwork, playback controls and a searchable queue">
@@ -21,13 +23,20 @@ Control YouTube Music on your computer from a paired [PhoneBox](https://github.c
 - **Manage Up next.** Keep the current track pinned while browsing up to 29 upcoming songs per page. Search the loaded page by song or artist, drag to reorder, choose **Play next**, or confirm a removal with a second tap.
 - **See autoplay suggestions.** Music Deck includes suggestions that YouTube Music has loaded. You can select them when the player exposes a matching control. YouTube Music manages their order.
 
+### New in the v2.0.0 candidate (not yet shipped)
+
+- Safer reconnect and Resume, optional exact-position checkpoint, and prevention of conflicting Chrome profile ownership.
+- Catalog search and loaded-result queue addition and Play now, library browsing, likes, radio, synchronized lyric line, sleep timer, and opt-in recent-song replay.
+- Five per-panel layouts and configurable controls, artwork accents and optional gesture/wake-lock settings.
+- A shared player interface for YouTube Music and **optional YouTube watch-page** playback (play/pause, seek and volume; no video queue editing). Other providers have been evaluated, not implemented.
+
 ## Installation
 
 You need a running PhoneBox Agent, a paired phone with the Custom HTML widget and numeric shortcut support, and desktop Google Chrome signed in to YouTube Music. The installed YouTube Music web app is optional.
 
 **Start with the desktop bundle.** It contains the Chrome extension, native bridge and PhoneBox integration. Loading the extension alone skips the bridge registration and the Music Deck page.
 
-**Use the v1.1.0 Windows community preview for PhoneBox Agent 0.13.0.** The [guided installer](docs/guide.md#guided-setup-in-v110) checks your computer and PhoneBox, walks you through Chrome approval and tests the connection. The maintainer confirmed install, Verify, repair, upgrade, uninstall and Play next with Windows x64, Chrome and a paired Android panel on December 23, 2026. This unsigned prerelease refuses all other Agent versions for internal settings operations. ARM64, macOS and a native Linux desktop are not qualified for this preview. Do not downgrade PhoneBox to the historical 0.11.0 test version.
+**Use the v1.1.0 Windows community preview for PhoneBox Agent 0.13.0.** The [guided installer](https://github.com/LMC4910/phonebox-music-deck/blob/community-v1.1.0/docs/guide.md#guided-setup-in-v110) checks your computer and PhoneBox, walks you through Chrome approval and tests the connection. The maintainer confirmed install, Verify, repair, upgrade, uninstall and Play next with Windows x64, Chrome and a paired Android panel on December 23, 2026. This unsigned prerelease refuses all other Agent versions for internal settings operations. ARM64, macOS and a native Linux desktop are not qualified for this preview. Do not downgrade PhoneBox to the historical 0.11.0 test version.
 
 ### Download the desktop bundle
 
@@ -86,7 +95,7 @@ The build writes the archives and checksums to `dist/1.0.0/`. See [Contributing]
 
 The Chrome extension reads the player and queue from YouTube Music. Chrome Native Messaging connects the extension to a local Go process. The bridge sends playback snapshots to PhoneBox Agent on the loopback interface. Taps return through a numeric PhoneBox shortcut and a local socket. Each queue command includes the player revision so an old tap can be rejected after the queue changes.
 
-**Privacy.** While sharing is enabled, the phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. Opening the popup can contact `api.github.com` once per day for public release metadata; turn off **Check GitHub daily on open** in the popup version panel. Starting in v1.1.1, the update panel checks stable releases by default. Opt in to **Include unsigned community previews** to see newer community builds; check the release’s supported Agent version before installing. Turn off **PhoneBox controls** and select **Save changes** to stop artwork requests and sharing. Music Deck does not transmit audio or collect Google credentials. Chrome stores preferences and update-check metadata locally. The bridge stores installation paths, PhoneBox port and optional launch profile; setup reads redacted PhoneBox settings to preserve unrelated entries. Diagnostics remain local (no song or artist names). Successful covers are cached in memory for up to five minutes per URL/size (64 entries; eviction can cause earlier requests); failed requests may retry after one minute. See the [privacy notice](docs/privacy.md) for details.
+**Privacy.** While sharing is enabled, the phone receives track metadata, playback state and available cover images. PhoneBox can retain snapshots locally and share them with paired panels. The extension requests artwork from `i.ytimg.com` and `lh3.googleusercontent.com` without credentials. Opening the popup can contact `api.github.com` once per day for public release metadata; turn off **Check GitHub daily on open** in the popup version panel. The v2.0.0 candidate checks stable releases by default and offers an opt-in **Include unsigned community previews** setting to discover newer community builds; check the release’s supported Agent version before installing. Turn off **PhoneBox controls** and select **Save changes** to stop artwork requests and sharing. Music Deck does not transmit audio or collect Google credentials. Chrome stores preferences and update-check metadata locally. The bridge stores installation paths, PhoneBox port and optional launch profile; setup reads redacted PhoneBox settings to preserve unrelated entries. Diagnostics remain local (no song or artist names). Successful covers are cached in memory for up to five minutes per URL/size (64 entries; eviction can cause earlier requests); failed requests may retry after one minute. See the [v1.1.0 privacy notice](https://github.com/LMC4910/phonebox-music-deck/blob/community-v1.1.0/docs/privacy.md) for the published build and the [candidate privacy notice](docs/privacy.md) for the additional opt-in features.
 
 **Troubleshooting in the v1.1.0 preview.** Use **Download logs** in the Chrome popup and tap the **Music Deck** title on the phone to [trace a playback failure](docs/guide.md#troubleshooting-with-logs).
 
