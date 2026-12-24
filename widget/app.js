@@ -20,6 +20,73 @@
   function fillRange(input){
     input.parentElement?.style.setProperty('--pos',input.value+'%');
   }
+  const appearanceKey='musicDeck.appearance';
+  let preferences=MusicAppearance.normalize(null),wakeLock=null,wakeAttempt=0,wakeRequested=false,swipeStart=null;
+  try{preferences=MusicAppearance.normalize(JSON.parse(window.localStorage.getItem(appearanceKey)));}catch{}
+  function updateAccent(){
+    const root=$('deckRoot'),img=$('art');
+    let color=MusicAppearance.defaultAccent;
+    if(preferences.accent&&!img.hidden&&imageData(img.getAttribute('src'),16100)){
+      try{
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
+        const context=canvas.getContext('2d',{willReadFrequently:true});
+        context.drawImage(img,0,0,24,24);color=MusicAppearance.accent(context.getImageData(0,0,24,24).data);
+      }catch{}
+    }
+    root.style?.setProperty('--accent',color);
+  }
+  async function updateWake(){
+    const wanted=preferences.layout==='artwork'&&preferences.awake&&document.visibilityState!=='hidden';
+    if(!wanted){
+      wakeRequested=false;wakeAttempt++;
+      if(wakeLock){const old=wakeLock;wakeLock=null;await old.release?.().catch(()=>{});}
+      return;
+    }
+    if(wakeLock||wakeRequested)return;
+    wakeRequested=true;const attempt=++wakeAttempt;
+    try{
+      if(!window.navigator?.wakeLock)throw Error('Unavailable');
+      const lock=await window.navigator.wakeLock.request('screen');
+      if(attempt!==wakeAttempt){await lock.release();return;}
+      wakeLock=lock;lock.addEventListener?.('release',()=>{if(wakeLock===lock){wakeLock=null;wakeRequested=false;}});
+      $('appearanceStatus').textContent='Screen wake lock active while artwork is visible.';
+    }catch{if(attempt===wakeAttempt)$('appearanceStatus').textContent='This panel cannot keep the display awake automatically.';}
+  }
+  function applyAppearance(){
+    const root=$('deckRoot');root.dataset.layout=preferences.layout;root.dataset.hide=preferences.hidden.join(' ');root.dataset.swipe=String(preferences.swipe);
+    updateAccent();void updateWake();
+  }
+  function populateAppearance(){
+    $('layoutSelect').value=preferences.layout;
+    for(const id of MusicAppearance.controls)$('show-'+id).checked=!preferences.hidden.includes(id);
+    $('swipeOpt').checked=preferences.swipe;$('accentOpt').checked=preferences.accent;$('awakeOpt').checked=preferences.awake;
+  }
+  function saveAppearance(){
+    preferences=MusicAppearance.normalize({layout:$('layoutSelect').value,
+      hidden:MusicAppearance.controls.filter(id=>!$('show-'+id).checked),swipe:$('swipeOpt').checked,
+      accent:$('accentOpt').checked,awake:$('awakeOpt').checked});
+    try{window.localStorage.setItem(appearanceKey,JSON.stringify(preferences));$('appearanceStatus').textContent='Saved for this panel.';}
+    catch{$('appearanceStatus').textContent='This panel stores preferences only while the widget is open.';}
+    applyAppearance();
+  }
+  $('appearance').onclick=()=>{populateAppearance();$('appearanceDialog').showModal();};
+  $('appearanceClose').onclick=()=>$('appearanceDialog').close();
+  $('appearanceReset').onclick=()=>{preferences=MusicAppearance.normalize(null);populateAppearance();saveAppearance();};
+  $('appearanceForm').onsubmit=event=>{event.preventDefault();saveAppearance();};
+  $('art').addEventListener?.('load',updateAccent);
+  const gestureArt=$('gestureArt');
+  gestureArt.addEventListener?.('pointerdown',event=>{
+    if(!preferences.swipe||event.isPrimary===false||event.pointerType!=='touch')return;
+    swipeStart={id:event.pointerId,x:event.clientX,y:event.clientY,at:Date.now(),rev:state.rev,track:trackKey()};
+  });
+  gestureArt.addEventListener?.('pointercancel',()=>{swipeStart=null;});
+  gestureArt.addEventListener?.('pointerup',event=>{
+    const start=swipeStart;swipeStart=null;
+    if(!start||start.id!==event.pointerId||start.rev!==state.rev||start.track!==trackKey()||pending||searchJob||!available())return;
+    const direction=MusicAppearance.gesture(event.clientX-start.x,event.clientY-start.y,Date.now()-start.at);
+    if(direction==='next'&&state.cap?.next)issue(OP.NEXT);
+    if(direction==='previous'&&state.cap?.previous)issue(OP.PREVIOUS);
+  });
   // A failed shortcut may never reach the computer. Keep only fixed categories
   // and command IDs here, even if WebView storage isn't available.
   const errorKey='musicDeck.playbackErrors';
@@ -404,7 +471,7 @@
     $('source').textContent=valid&&state.provider?state.provider:'Music Deck';
     $('connection').textContent=!valid?'Offline':state.transport==='stream'?'Live':'Connected';
     $('connection').dataset.live=String(valid);
-    if($('art').getAttribute('src')!==art){if(art)$('art').src=art;else if($('art').hasAttribute('src'))$('art').removeAttribute('src');}
+    if($('art').getAttribute('src')!==art){if(art)$('art').src=art;else if($('art').hasAttribute('src'))$('art').removeAttribute('src');if(!art)updateAccent();}
     $('art').hidden=!art;
     $('badge').textContent=mode==='offline'?'Offline':mode==='multiple-sources'?'Multiple players':state.playback==='buffering'?'Buffering':state.playback==='playing'?'Playing':state.playback==='paused'?'Paused':'Connected';
     let playText=valid&&moving()?'Pause':'Play';
@@ -549,9 +616,9 @@
   $('volume').onblur=()=>{volumeEngaged=false;};
   $('demoLabel').hidden=!window.IS_MUSIC_DEMO;
   if(api){api.on('push',update);if(api.data?.push)update(api.data.push);}
-  document.addEventListener?.('visibilitychange',paint);
+  document.addEventListener?.('visibilitychange',()=>{paint();void updateWake();});
   window.addEventListener?.('pageshow',paint);
-  paint();setInterval(()=>{
+  applyAppearance();paint();setInterval(()=>{
     if(fresh()!==wasFresh||pending&&Date.now()>pending.until||state.state==='starting')paint();
     else if(wasFresh&&state.playback==='playing'&&state.state!=='offline')progress(true);
     paintSleep();if(searchJob)paint();

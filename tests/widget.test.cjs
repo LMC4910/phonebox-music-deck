@@ -364,3 +364,18 @@ test('recent replay requires explicit confirmation and its own current list revi
   w.nodes.recentResults.children[0].children[1].click();w.nodes.recentConfirm.click();
   assert.equal(w.calls.at(-1)[1],pack(81,OP.PLAYER,30));
 });
+test('appearance controls stay local and swipe is opt-in, capability and revision checked',()=>{
+  const w=open('widget/music-deck.html'),{KEY,OP,pack}=w.ctx.MusicProtocol;
+  const dialog=w.ctx.document.getElementById('appearanceDialog');dialog.showModal=()=>{};dialog.close=()=>{};
+  let state={schema:2,state:'ready',rev:18,observedAt:Date.now(),trackSerial:3,playback:'paused',cap:{next:true,previous:true},rows:[]};
+  const push=()=>w.listeners.push({[KEY]:{data:state}});push();
+  const down={pointerId:1,isPrimary:true,pointerType:'touch',clientX:150,clientY:10},up={...down,clientX:30};
+  w.nodes.gestureArt.handlers.pointerdown(down);w.nodes.gestureArt.handlers.pointerup(up);assert.equal(w.calls.length,0);
+  w.nodes.appearance.click();w.nodes.layoutSelect.value='compact';w.nodes['show-volume'].checked=false;
+  w.nodes.swipeOpt.checked=true;w.nodes.appearanceForm.onsubmit({preventDefault(){}});
+  assert.equal(w.nodes.deckRoot.dataset.layout,'compact');assert.equal(w.nodes.deckRoot.dataset.hide,'volume');assert.equal(w.nodes.deckRoot.dataset.swipe,'true');
+  assert.equal(w.calls.length,0);
+  w.nodes.gestureArt.handlers.pointerdown(down);state.rev++;push();w.nodes.gestureArt.handlers.pointerup(up);assert.equal(w.calls.length,0);
+  w.nodes.gestureArt.handlers.pointerdown(down);w.nodes.gestureArt.handlers.pointerup(up);
+  assert.equal(w.calls.at(-1)[1],pack(19,OP.NEXT,0));
+});

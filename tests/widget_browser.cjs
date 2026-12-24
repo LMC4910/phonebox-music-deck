@@ -28,6 +28,25 @@ const path=require('node:path');
       assert.ok(metrics.height>60&&!metrics.overflow&&!metrics.moved&&!metrics.clipped);
       assert.equal(metrics.art,6);
     }
+    // Verify every layout remains reachable and can be reversed at actual
+    // phone sizes. Capture optional visual review artifacts.
+    for(const layout of ['compact','full','landscape','artwork','standard']){
+      await page.setViewportSize(layout==='landscape'?{width:844,height:390}:{width:390,height:844});
+      await page.locator('#appearance').tap();
+      await page.locator('#layoutSelect').selectOption(layout);
+      await page.locator('#appearanceSave').tap();
+      await page.locator('#appearanceClose').tap();
+      const metric=await page.evaluate(()=>({
+        layout:document.querySelector('#deckRoot').dataset.layout,
+        overflow:document.documentElement.scrollWidth>innerWidth,
+        queue:getComputedStyle(document.querySelector('.queue')).display,
+        settings:document.querySelector('#appearance').getBoundingClientRect().right<=innerWidth,
+        play:document.querySelector('#play').getBoundingClientRect().height
+      }));
+      assert.equal(metric.layout,layout);assert.equal(metric.overflow,false);assert.equal(metric.settings,true);assert.ok(metric.play>=40);
+      if(layout==='full'||layout==='artwork')assert.equal(metric.queue,'none');
+      if(process.env.SCREENSHOTS)await page.screenshot({path:'build/preview-layout-'+layout+'.png'});
+    }
     for(const id of ['seek','volume']){
       const control=page.locator('#'+id);
       assert.equal(await control.evaluate(el=>getComputedStyle(el.parentElement,'::after').backgroundImage),'none');

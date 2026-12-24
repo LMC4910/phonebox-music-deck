@@ -167,6 +167,36 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
  .brand{gap:4px}.state{gap:4px}#badge:before{margin-right:4px}.mark{width:18px}
  .rowbutton{min-width:36px}.now-tag{max-width:84px}.current .label{padding-right:90px}
 }
+#appearance{min-width:32px;min-height:36px;color:var(--dim)}
+#appearance svg{width:19px;height:19px}
+main[data-layout=compact] .hero .art{width:72px}
+main[data-layout=compact] .hero h1{font-size:21px}
+main[data-layout=compact] .transport{margin:0 auto}
+main[data-layout=compact] .queue li{min-height:50px}
+main[data-layout=full] .deck,main[data-layout=artwork] .deck{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0}
+main[data-layout=full] .queue,main[data-layout=artwork] .queue{display:none!important}
+main[data-layout=full] .now,main[data-layout=artwork] .now{align-self:center;min-height:0;max-height:100%;overflow:auto}
+main[data-layout=full] .hero,main[data-layout=artwork] .hero{flex-direction:column;text-align:center;gap:10px}
+main[data-layout=full] .hero .art{width:min(76vw,42vh,340px)}
+main[data-layout=artwork] .hero .art{width:min(88vw,65vh,480px)}
+main[data-layout=full] .track-actions{justify-content:center}
+main[data-layout=artwork] :is(.seek,.volume,.track-actions,.sleep-timer,#lyricLine,#shuffle,#repeat,#prev,#next){display:none!important}
+main[data-layout=artwork] .transport{display:flex;justify-content:center;margin-top:14px}
+@media(min-width:480px){main[data-layout=landscape] .deck{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:20px}main[data-layout=landscape] .now{align-self:center;max-height:100%;overflow:auto}}
+main[data-hide~="shuffle"] #shuffle,main[data-hide~="repeat"] #repeat,main[data-hide~="seek"] .seek,main[data-hide~="volume"] .volume,
+main[data-hide~="extras"] :is(.track-actions,.sleep-timer,#lyricLine),main[data-hide~="queue"] .queue{display:none!important}
+main[data-hide~="queue"] .deck{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+main[data-swipe=true] #gestureArt{touch-action:pan-y;cursor:ew-resize}
+#appearanceDialog{width:min(420px,94vw);max-height:88vh;overflow:auto;color:var(--ink);background:var(--base);border:1px solid var(--line);border-radius:14px;padding:16px}
+#appearanceDialog::backdrop{background:#000a}
+#appearanceDialog header{margin:0 0 8px;min-height:40px}
+#appearanceDialog label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;min-height:37px}
+#appearanceDialog select{background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+#appearanceDialog input{accent-color:var(--accent);width:20px;height:20px}
+#appearanceDialog fieldset{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:10px}
+#appearanceDialog footer{display:flex;gap:8px;justify-content:space-between;position:sticky;bottom:0;background:var(--base);padding:8px 0}
+#appearanceDialog button{min-height:40px;color:var(--accent)}
+#appearanceStatus{color:var(--muted);font-size:12px}
 #errorHistory{color:inherit;font:inherit}
 :is(#errorDialog,#radioDialog,#recentDialog){width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
 :is(#errorDialog,#radioDialog,#recentDialog)::backdrop{background:#0009}
@@ -174,15 +204,15 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
 :is(#errorDialog,#radioDialog,#recentDialog) button{color:#ff92a9;font-size:14px;min-height:36px}
 #errorText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:12px;max-height:47vh;overflow:auto}
 </style></head>
-<body><main>
+<body><main id="deckRoot">
 <header>
   <button type="button" class="brand" id="errorHistory" title="Recent command errors" aria-label="Music Deck error history"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="wordmark">Music Deck <span id="demoLabel" hidden>/ DEMO</span></span></button>
-  <div class="state"><span id="connection"></span><span id="badge">Offline</span></div>
+  <div class="state"><span id="connection"></span><span id="badge">Offline</span><button type="button" id="appearance" aria-label="Appearance settings" title="Appearance settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-6 0v6"/></svg></button></div>
 </header>
 <div class="deck">
   <section class="now" aria-label="Now playing">
     <div class="hero">
-      <div class="art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0m11-2a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0"/></svg><img id="art" alt="" hidden></div>
+      <div class="art" id="gestureArt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2M9 17a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0m11-2a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0"/></svg><img id="art" alt="" hidden></div>
       <div class="info"><div class="eyebrow" id="source">Now playing</div><h1 id="title">Waiting for YouTube Music</h1><div class="meta" id="artist"></div><div class="meta" id="album"></div><div class="track-actions"><button id="likeTrack" type="button" aria-pressed="false" hidden>Like song</button><button id="radioTrack" type="button" hidden>Start radio</button><button id="lyricsTrack" type="button" aria-pressed="false" hidden>Lyrics</button></div></div>
     </div>
     <div class="seek"><span class="rail"><input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek" disabled></span><div class="clock"><span id="at">0:00</span><span id="duration">0:00</span></div></div>
@@ -214,6 +244,16 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
 </div>
 </main>
+<dialog id="appearanceDialog" aria-labelledby="appearanceTitle"><form id="appearanceForm">
+<header><strong id="appearanceTitle">Appearance</strong><button type="button" id="appearanceClose">Close</button></header>
+<label for="layoutSelect">Layout<select id="layoutSelect"><option value="standard">Standard</option><option value="compact">Compact</option><option value="full">Full player</option><option value="landscape">Landscape dashboard</option><option value="artwork">Artwork view</option></select></label>
+<fieldset><legend>Show controls</legend><label>Shuffle<input type="checkbox" id="show-shuffle"></label><label>Repeat<input type="checkbox" id="show-repeat"></label><label>Seek bar<input type="checkbox" id="show-seek"></label><label>Volume<input type="checkbox" id="show-volume"></label><label>Additional controls<input type="checkbox" id="show-extras"></label><label>Queue and discovery<input type="checkbox" id="show-queue"></label></fieldset>
+<label>Swipe artwork to skip tracks<input type="checkbox" id="swipeOpt"></label>
+<label>Use artwork accent color<input type="checkbox" id="accentOpt"></label>
+<label>Keep screen awake in artwork view (if supported)<input type="checkbox" id="awakeOpt"></label>
+<p id="appearanceStatus" role="status"></p>
+<footer><button type="button" id="appearanceReset">Reset</button><button type="submit" id="appearanceSave">Save</button></footer>
+</form></dialog>
 <dialog id="recentDialog" aria-labelledby="recentTitle"><div><strong id="recentTitle">Replay song?</strong><button type="button" id="recentCancel">Cancel</button></div><p id="recentWarning"></p><button type="button" id="recentConfirm">Replay</button></dialog>
 <dialog id="radioDialog" aria-labelledby="radioTitle"><div><strong id="radioTitle">Start radio?</strong><button type="button" id="radioCancel">Cancel</button></div><p>YouTube Music will replace the current queue with a radio mix based on this song.</p><button type="button" id="radioConfirm">Start radio</button></dialog>
 <dialog id="errorDialog" aria-labelledby="historyTitle">
