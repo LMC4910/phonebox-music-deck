@@ -1,12 +1,12 @@
 # Changelog
 
-Dated entries describe published releases. The v2.0.0 candidate entry below is not a published release; the Windows/Android qualification and publishing decision remain pending.
+Dated entries describe published releases. Unsigned community previews are separate from signed/Store releases.
 
 ## [Unreleased]
 
 - No additional changes recorded.
 
-## [2.0.0] (release candidate; unpublished)
+## [2.0.0] - 2026-12-24 (unsigned community preview)
 
 ### Maintenance and recovery
 
@@ -31,7 +31,7 @@ Dated entries describe published releases. The v2.0.0 candidate entry below is n
 
 - Security review and dependency update configurations, visual comparison artifacts, maintained release notes and issue templates.
 - Go 1.26.12 in build and security workflows addresses the identified standard-library vulnerabilities.
-- The merged roadmap stack passed Windows, Linux, Chromium, Go vulnerability scanning and both CodeQL checks; exact-version CI must run for the draft. Physical device qualification, Store/signing, and public release remain pending.
+- The exact v2.0.0 candidate passed 143 JavaScript and 10 Python tests, Chromium, Windows, Linux and macOS archive CI, Go vulnerability scanning and both CodeQL checks. The maintainer confirmed the Windows x64 + Chrome + paired Android checklist on Agent 0.13.0. Store/signing and native hardware qualification outside Windows x64 remain separate.
 
 ## [1.1.0] - 2026-12-23 (unsigned community preview)
 
