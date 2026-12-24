@@ -40,7 +40,8 @@ input[type=checkbox]{appearance:none;margin:0;width:39px;height:23px;flex:none;b
 input[type=checkbox]:before{content:"";display:block;width:17px;height:17px;border-radius:50%;background:var(--ink)}
 input[type=checkbox]:checked{background:var(--ink)}
 input:checked:before{background:var(--base);transform:translateX(16px)}
-.connection{padding:16px 0 14px}
+.history{margin-top:8px;background:var(--field);border-radius:8px;padding:4px 12px}.history summary{color:var(--dim);padding:5px 0;cursor:pointer;font-size:12px}
+.connection{padding:12px 0 10px}
 .fields{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(102px,1fr);gap:12px}
 .fields label{font-size:13px}
 .fields input{width:100%;height:38px;display:block;margin-top:7px;padding:0 10px;background:var(--base);border:1px solid var(--off);border-radius:5px;font-size:14px;font-weight:400}
@@ -92,6 +93,7 @@ button:disabled{opacity:.6;cursor:wait}
 <label class="toggle"><span><b>Remember exact position</b><small>Local track ID, queue entry and position for 24h. Exact cold Resume only.</small></span>
 <input type="checkbox" role="switch" id="restorePosition"></label>
 </div>
+<details class="history"><summary>Optional session history</summary><label class="toggle"><span><b>Recent songs</b><small>Remember up to 12 played songs in this Chrome session and share titles with paired panels. Off by default; closing Chrome or turning off clears the list.</small></span><input type="checkbox" role="switch" id="recentHistory"></label></details>
 <div class="connection">
 <div class="fields">
 <label>Chrome profile folder<input id="profile" placeholder="Auto" maxlength="12" pattern="Default|Profile [1-9][0-9]{0,3}" aria-describedby="profileHelp" title="Use Default, Profile 1 or another numbered profile. Leave blank for automatic detection."></label>

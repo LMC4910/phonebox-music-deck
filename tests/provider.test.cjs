@@ -140,7 +140,8 @@ test('the player video ID resolves duplicate titles and stale commands cannot ed
   assert.equal(a.queueSource,'video');assert.equal(a.queueOffset,1);assert.equal(a.queueTotal,4);
   assert.deepEqual(a.rows.map(r=>r.current),[true,false,false]);
   assert.ok(a.rows[1].move&&a.rows[1].remove);
-  assert.ok(!JSON.stringify(a).includes(playback.video_id));
+  assert.equal(a.currentVideo,playback.video_id);
+  assert.ok(!JSON.stringify(a.rows).includes(playback.video_id));
   playback.video_id='abcdefghij0';
   const b=p.capture();
   assert.notEqual(a.rev,b.rev);assert.equal(b.queueOffset,0);

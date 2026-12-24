@@ -26,3 +26,17 @@ test('older workers and disabled sessions can reload from the popup without enab
     assert.equal(p.nodes['#enable'].checked,false);
   }
 });
+test('session history stays off until explicitly checked and saved',async()=>{
+  const messages=[],p=await popup(async m=>{messages.push(m);return {};},true);
+  assert.equal(p.nodes['#recentHistory'].checked,false);
+  p.nodes['#port'].valueAsNumber=8765;
+  await p.nodes['#setup'].submit({preventDefault(){}});
+  assert.equal(messages.at(-1).recentHistory,false);
+  p.nodes['#recentHistory'].checked=true;
+  await p.nodes['#setup'].submit({preventDefault(){}});
+  assert.equal(messages.at(-1).recentHistory,true);
+  p.nodes['#enable'].checked=false;
+  await p.nodes['#setup'].submit({preventDefault(){}});
+  assert.equal(messages.at(-1).recentHistory,false);
+  assert.equal(p.nodes['#recentHistory'].checked,false);
+});

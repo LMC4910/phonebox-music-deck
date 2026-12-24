@@ -99,7 +99,7 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.035em;margin-right:auto}
 .caption{flex-basis:100%;order:1}
 .queue-head:has(.caption[data-count=yes]) h2{margin-right:4px}
 .caption[data-count=yes]{flex-basis:auto;margin:0 auto 0 0;order:0;font-size:13px}
-#catalogToggle{color:var(--accent);min-height:36px;padding:0 6px}
+#catalogToggle,#recentToggle{color:var(--accent);min-height:36px;padding:0 6px}
 #libraryNav:not([hidden]){display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
 #libraryNav button{white-space:nowrap;min-height:40px;padding:0 10px;background:var(--field);color:var(--dim)}
 #catalogForm:not([hidden]){display:flex;gap:6px;margin:0 0 8px}
@@ -168,10 +168,10 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
  .rowbutton{min-width:36px}.now-tag{max-width:84px}.current .label{padding-right:90px}
 }
 #errorHistory{color:inherit;font:inherit}
-:is(#errorDialog,#radioDialog){width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
-:is(#errorDialog,#radioDialog)::backdrop{background:#0009}
-:is(#errorDialog,#radioDialog) div{display:flex;justify-content:space-between;align-items:center}
-:is(#errorDialog,#radioDialog) button{color:#ff92a9;font-size:14px;min-height:36px}
+:is(#errorDialog,#radioDialog,#recentDialog){width:min(440px,92vw);max-height:85vh;padding:16px;background:#191919;color:#f7f7f5;border:1px solid #454545;border-radius:12px}
+:is(#errorDialog,#radioDialog,#recentDialog)::backdrop{background:#0009}
+:is(#errorDialog,#radioDialog,#recentDialog) div{display:flex;justify-content:space-between;align-items:center}
+:is(#errorDialog,#radioDialog,#recentDialog) button{color:#ff92a9;font-size:14px;min-height:36px}
 #errorText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:12px;max-height:47vh;overflow:auto}
 </style></head>
 <body><main>
@@ -200,7 +200,7 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
   </section>
   <section class="queue" aria-labelledby="qTitle">
     <div class="queue-head"><h2 id="qTitle">Up next</h2>
-      <div class="caption" id="qCaption">Waiting for the PC.</div><button type="button" id="catalogToggle" aria-pressed="false" hidden>Catalog</button>
+      <div class="caption" id="qCaption">Waiting for the PC.</div><button type="button" id="catalogToggle" aria-pressed="false" hidden>Catalog</button><button type="button" id="recentToggle" aria-pressed="false" hidden>Recent</button>
       <div id="pager" hidden><button class="minor" id="earlier" title="Earlier" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span class="sr">Earlier</span></button><button class="minor" id="later" title="Later" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="sr">Later</span></button></div>
       <button class="minor" id="refresh" title="Refresh" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg><span class="sr">Refresh</span></button></div>
     <div id="filter" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><input type="search" id="search" placeholder="Find a song or artist" autocomplete="off" aria-label="Search loaded queue" maxlength="130"><span id="matches" role="status" hidden></span></div>
@@ -210,9 +210,11 @@ li:has(.actions[data-open=yes]) .label{grid-column:1/3}
     <div id="libraryNav" aria-label="Music library" hidden><button type="button" id="libraryHome">Library</button><button type="button" id="libraryLiked">Liked songs</button><button type="button" id="libraryPlaylists">Playlists</button><button type="button" id="libraryAlbums">Albums</button></div>
     <form id="catalogForm" hidden><input type="search" id="catalogQuery" aria-label="Search YouTube Music catalog" maxlength="96" autocomplete="off" placeholder="Search YouTube Music"><button type="submit" id="catalogSubmit">Search</button><button type="button" id="catalogCancel" hidden>Cancel</button></form>
     <p id="catalogMessage" role="status" hidden></p><ol id="catalogResults" aria-label="Loaded catalog results" hidden></ol>
+    <ol id="recentResults" aria-label="Recent songs in this Chrome session" hidden></ol>
   </section>
 </div>
 </main>
+<dialog id="recentDialog" aria-labelledby="recentTitle"><div><strong id="recentTitle">Replay song?</strong><button type="button" id="recentCancel">Cancel</button></div><p id="recentWarning"></p><button type="button" id="recentConfirm">Replay</button></dialog>
 <dialog id="radioDialog" aria-labelledby="radioTitle"><div><strong id="radioTitle">Start radio?</strong><button type="button" id="radioCancel">Cancel</button></div><p>YouTube Music will replace the current queue with a radio mix based on this song.</p><button type="button" id="radioConfirm">Start radio</button></dialog>
 <dialog id="errorDialog" aria-labelledby="historyTitle">
 <div><strong id="historyTitle">Recent command errors</strong><button type="button" id="closeHistory">Close</button></div>

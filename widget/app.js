@@ -6,7 +6,7 @@
   const waiting=new Map();
   const imageData=(src,max)=>typeof src==='string'&&src.length<=max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(src)?src:'';
   const fold=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  let covers=[],radioRevision=null,catalogOpen=false,searchJob=null,catalogNotice="",catalogFingerprint="";
+  let covers=[],radioRevision=null,catalogOpen=false,searchJob=null,catalogNotice="",catalogFingerprint="",recentOpen=false,recentChoice=null,recentFingerprint="";
   const trackKey=()=>state.trackSerial??JSON.stringify([state.track?.title,state.track?.artist]);
   const slider=op=>op===OP.VOLUME||op===OP.SEEK;
   function controlText(id,text){
@@ -85,9 +85,10 @@
       else if(slider(op)||pending.op!==op)waiting.set(op,{arg,track:trackKey(),until:Date.now()+4000});
       paint();return;
     }
-    const token=pack(wake?MusicProtocol.version():state.rev,op,arg);
+    const replay=op===OP.PLAYER&&arg>=30;
+    const token=pack(wake?MusicProtocol.version():replay?state.recentRev:state.rev,op,arg);
     if(token===null)return;
-    pending={token,op,arg,start:Date.now(),until:Date.now()+(wake?16500:9000)};
+    pending={token,op,arg,start:Date.now(),until:Date.now()+(wake||replay?16500:9000)};
     message(wake?'Starting YouTube Music…':'Sending to your PC…');
     try{
       Promise.resolve(api.run(SHORTCUT_ID,token)).then(result=>{
@@ -168,6 +169,33 @@
       },!!pending||(collection?!row.open:!row.add)));return line;
     }));
   }
+  function paintRecent(){
+    const can=available()&&state.cap?.recent===true&&Number.isInteger(state.recentRev);
+    $('recentToggle').hidden=!can;$('recentToggle').disabled=!!pending||!!searchJob;
+    $('recentToggle').textContent=recentOpen?'Queue':'Recent';
+    $('recentToggle').setAttribute('aria-pressed',String(recentOpen&&can));
+    const open=recentOpen&&can;
+    $('recentResults').hidden=!open;
+    if(!open)return;
+    $('items').hidden=true;$('catalogForm').hidden=true;$('catalogResults').hidden=true;$('libraryNav').hidden=true;$('catalogMessage').hidden=true;
+    $('qTitle').textContent='Recent';$('qCaption').textContent='This Chrome session only';
+    $('pager').hidden=true;$('filter').hidden=true;$('qHint').hidden=true;
+    let rows=Array.isArray(state.recentTracks)?state.recentTracks.slice(0,12):[];
+    if(rows.some(r=>typeof r?.title!=='string'||!r.title))rows=[];
+    if(!rows.length)$('qCaption').textContent='No recent songs in this session yet.';
+    const rev=state.recentRev,key=JSON.stringify([rev,rows,!!pending]);
+    if(key===recentFingerprint)return;recentFingerprint=key;
+    $('recentResults').replaceChildren(...rows.map((row,index)=>{
+      const li=document.createElement('li'),label=document.createElement('span'),artist=document.createElement('span');
+      label.className='label';label.textContent=row.title;artist.className='subtitle';artist.textContent=row.artist||'';
+      label.append(artist);li.append(label,button('catalog-add','Replay','Replay '+row.title,()=>{
+        if(available()&&!pending&&state.cap?.recent===true&&state.recentRev===rev){
+          recentChoice={rev,index};$('recentWarning').textContent='Open '+row.title+' in the current desktop player? This may replace the current queue.';
+          $('recentDialog').showModal();
+        }
+      },!!pending));return li;
+    }));
+  }
   function update(map){
     const oldPage=state.queuePage,oldOffset=state.queueOffset;
     const data=map?.[KEY],next=data?.data??data??{};
@@ -187,6 +215,7 @@
     }
     const wasStarting=state.state==='starting',previousTrack=trackKey();
     state=next;consumeSearch();
+    if(recentChoice&&(!available()||state.recentRev!==recentChoice.rev||state.cap?.recent!==true)){recentChoice=null;$('recentDialog').close?.();}
     if(radioRevision!==null&&(!available()||radioRevision!==state.rev)){
       radioRevision=null;$('radioDialog').close?.();
     }
@@ -200,7 +229,7 @@
     if(state.queuePage!==oldPage||state.queueOffset!==oldOffset){
       $('items').scrollTop=0;$('search').value='';
     }
-    if(pending&&pending.op!==OP.RESUME&&!available())failed('Player disconnected. Try again after reconnecting.','player_disconnected');
+    if(pending&&pending.op!==OP.RESUME&&!(pending.op===OP.PLAYER&&pending.arg>=30)&&!available())failed('Player disconnected. Try again after reconnecting.','player_disconnected');
     if(pending&&state.ack?.token===pending.token){
       const {status,detail}=state.ack;
       if(status!=='ok')failed(detail||'The PC did not apply the change.','command_rejected');
@@ -358,7 +387,10 @@
     wasFresh=fresh();
     const valid=fresh()&&state.state!=='offline', cap=state.cap??{}, live=available(), mode=valid?state.state:'offline';
     if(!valid){seekEngaged=false;volumeEngaged=false;}
-    if(pending&&pending.op===OP.RESUME){
+    if(pending?.op===OP.PLAYER&&pending.arg>=30){
+      if(Date.now()>pending.until)failed('Recent song playback was not confirmed. Check the desktop player.','reply_timeout');
+      else message('Opening recent song…');
+    }else if(pending&&pending.op===OP.RESUME){
       if(Date.now()>pending.until)failed('Unable to resume. Check Chrome, the profile and background start in Music Deck options.','resume_timeout');
       else if(mode==='starting'&&state.notice)message(state.notice);
     }else if(pending&&(!live||Date.now()>pending.until))failed('No reply from the PC. Check the shortcut and bridge, then retry.','reply_timeout');
@@ -461,13 +493,19 @@
     }
     $('qCaption').dataset.count=$('qCaption').textContent===loadedCount?'yes':'no';
     rowsPaint(rows,blocked,editable?'up-next':'loaded',query);
-    paintCatalog();
+    paintCatalog();paintRecent();
     if(!lastNotice)message(api?'':'Open this widget in PhoneBox.');
     else if(!pending&&lastNotice==='Sending to your PC…')message('',isError);
   }
   for(const [id,arg] of Object.entries({libraryHome:28,libraryLiked:29,libraryPlaylists:30,libraryAlbums:31}))
     $(id).onclick=()=>{if(state.cap?.[id]===true)issue(OP.REFRESH,arg);};
-  $('catalogToggle').onclick=()=>{if(!searchJob){catalogOpen=!catalogOpen;catalogNotice='';paint();}};
+  $('catalogToggle').onclick=()=>{if(!searchJob){recentOpen=false;catalogOpen=!catalogOpen;catalogNotice='';paint();}};
+  $('recentToggle').onclick=()=>{if(!searchJob&&!pending){catalogOpen=false;recentOpen=!recentOpen;paint();}};
+  $('recentCancel').onclick=()=>{recentChoice=null;$('recentDialog').close();};
+  $('recentConfirm').onclick=()=>{
+    const choice=recentChoice;recentChoice=null;$('recentDialog').close();
+    if(choice&&available()&&state.cap?.recent===true&&state.recentRev===choice.rev&&!pending)issue(OP.PLAYER,30+choice.index);
+  };
   $('catalogCancel').onclick=()=>{stopSearch('Search cancelled.',true);paint();};
   $('catalogForm').onsubmit=event=>{
     event.preventDefault();
